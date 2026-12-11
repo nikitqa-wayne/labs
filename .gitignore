@@ -1,0 +1,33 @@
+# .NET
+bin/
+obj/
+*.user
+*.suo
+*.userosscache
+*.sln.docstates
+.vs/
+
+# Node.js / Vue / Vite
+node_modules/
+dist/
+dist-ssr/
+.vite/
+*.local
+
+# Секреты и локальные настройки
+.env
+.env.*
+appsettings.*.local.json
+!.env.example
+
+# IDE и ОС
+.idea/
+.vscode/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Логи и временные файлы
+*.log
+logs/
+tmp/
