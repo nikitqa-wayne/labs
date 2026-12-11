@@ -34,3 +34,21 @@ export const items = ref([
     status: 'Cancelled',
   },
 ])
+
+let nextId = 5
+
+export function addItem({ purpose, contourId, justification }) {
+  const item = {
+    id: nextId,
+    requestNumber: `VPN-2026-${String(nextId).padStart(3, '0')}`,
+    purpose,
+    contourId,
+    justification,
+    status: 'New',
+  }
+
+  nextId += 1
+  items.value.push(item)
+
+  return item
+}

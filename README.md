@@ -29,8 +29,9 @@
 | ЛР1 | Анализ, требования и выбор темы | Заявка на тему, техническое задание, три критерия | Готово |
 | ЛР2 | Архитектура и модель данных | Схема из трёх узлов, ER-модель, контракт API, матрица требований | Готово |
 | ЛР3 | Vue 3: каркас и три экрана | Клиент в `frontend/`: список, создание, вход | Готово |
-| ЛР4 | Vue: компоненты и маршруты | `vue-router`, страницы, `AppHeader`, `TicketTable`, общий `ticketsStore.js` | Готово |
-| ЛР5+ | Форма, список, API, сервер и база | Появятся в следующих работах | В плане |
+| ЛР4 | Vue: компоненты и маршруты | `vue-router`, страницы, `AppHeader`, `TicketTable`, общий store | Готово |
+| ЛР5 | Vue: форма и список в памяти | Валидация формы, `addItem`, новая строка в списке, F5-сброс | Готово |
+| ЛР6+ | API, сервер и база | Появятся в следующих работах | В плане |
 
 ## Структура репозитория
 
@@ -40,16 +41,20 @@
 |-- .gitignore
 |-- docs/
 |   |-- project-proposal.md        # ЛР1: заявка на тему
-|   |-- lab-01-requirements.md     # ЛР1: техническое задание и три критерия
+|   |-- lab-01-requirements.md     # ЛР1: ТЗ и три критерия
 |   |-- architecture.md            # ЛР2: три узла и две связи
 |   |-- data-model.md              # ЛР2: ER-модель, ключи, 3НФ, статусы
 |   |-- api-contract.md            # ЛР2: HTTP-контракт Vue ↔ ASP.NET Core
 |   |-- requirements-matrix.md     # ЛР2: требование → поле → запрос → проверка
+|   |-- lab-03-vue.md              # ЛР3: каркас и три экрана
+|   |-- lab-04-router.md           # ЛР4: компоненты и маршруты
+|   |-- lab-05-form.md             # ЛР5: форма и список в памяти
 |   `-- reports/
-|       |-- lab-02.md              # ЛР2: отчёт
-|       |-- lab-03.md              # ЛР3: отчёт
-|       |-- lab-04.md              # ЛР4: отчёт
-|       `-- img/                   # скриншоты экранов
+|       |-- lab-02.md
+|       |-- lab-03.md
+|       |-- lab-04.md
+|       |-- lab-05.md
+|       `-- img/
 `-- frontend/
     |-- package.json
     |-- package-lock.json
@@ -98,8 +103,8 @@ npm run build
 
 | Адрес | Компонент | Что видно |
 |-------|-----------|-----------|
-| `http://localhost:5173/` | `pages/TicketList.vue` | Таблица с четырьмя тестовыми заявками |
-| `http://localhost:5173/new` | `pages/TicketNew.vue` | Форма создания: `purpose`, `contourId`, `justification` |
+| `http://localhost:5173/` | `pages/TicketList.vue` | Таблица заявок |
+| `http://localhost:5173/new` | `pages/TicketNew.vue` | Форма создания |
 | `http://localhost:5173/login` | `pages/Login.vue` | Логин, пароль и кнопка входа |
 
 Меню собрано из `RouterLink`. `AppHeader` находится в `App.vue` снаружи `RouterView`, поэтому шапка остаётся на всех маршрутах. Кнопок с `v-if` для переключения экранов больше нет.
@@ -113,20 +118,33 @@ npm run build
 | `components/AppHeader.vue` | Шапка и меню из `RouterLink` |
 | `components/TicketTable.vue` | Таблица; получает массив через обязательный prop `items` |
 | `pages/TicketList.vue` | Страница списка; передаёт `items` в таблицу |
-| `pages/TicketNew.vue` | Страница создания; форма из ЛР3 |
+| `pages/TicketNew.vue` | Форма создания, проверка полей, вызов `addItem` |
 | `pages/Login.vue` | Страница входа; заготовка без авторизации |
-| `ticketsStore.js` | Единственный общий массив тестовых заявок |
+| `ticketsStore.js` | Единственный массив `items`, счётчик `nextId`, функция `addItem` |
 
 Таблица не хранит собственную копию массива: она рисует то, что получила через `props`. После F5 данные сбрасываются к тестовым — это ожидаемо до появления сервера.
 
-## Документы ЛР2
+## Форма создания (ЛР5)
 
-| Документ | Что внутри |
-|----------|------------|
-| [architecture.md](docs/architecture.md) | Схема «Vue `:5173` → ASP.NET Core `:5000` → PostgreSQL `:5432`», две стрелки, пример запроса |
-| [data-model.md](docs/data-model.md) | Три сущности, PK/FK, ER-диаграмма, проверка 3НФ, четыре статуса |
-| [api-contract.md](docs/api-contract.md) | `GET`, `POST`, два разных `PATCH`, коды ответов, JSON-примеры |
-| [requirements-matrix.md](docs/requirements-matrix.md) | Три критерия ЛР1 → поля → запросы; все ФТ и НФТ |
+| Поле | Правило | Ошибка |
+|------|---------|--------|
+| `purpose` | 5–80 символов после `trim()` | «Цель: от 5 до 80 символов.» |
+| `contourId` | целое число больше нуля | «Контур: целое число больше нуля.» |
+| `justification` | 10–500 символов после `trim()` | «Обоснование: от 10 до 500 символов.» |
+
+Поля связаны через `v-model`, для `contourId` используется `v-model.number`. Форма отправляется через `@submit.prevent`, поэтому Enter не перезагружает страницу. После успеха вызывается `addItem`, форма очищается и выполняется переход на `/`. Новая запись получает `status: 'New'` и номер `VPN-2026-00X` из учебного счётчика.
+
+F5 после создания очищает добавленные строки. Это ожидаемое поведение: массив хранится только в памяти вкладки, постоянное хранение появится в ЛР9–ЛР10.
+
+## Документы по лабораторным
+
+| ЛР | Документы и отчёт | Что внутри |
+|----|-------------------|------------|
+| ЛР1 | [project-proposal.md](docs/project-proposal.md), [lab-01-requirements.md](docs/lab-01-requirements.md) | Тема, заказчик, роли, требования, три критерия |
+| ЛР2 | [architecture.md](docs/architecture.md), [data-model.md](docs/data-model.md), [api-contract.md](docs/api-contract.md), [requirements-matrix.md](docs/requirements-matrix.md) | Три узла, ER-модель, 3НФ, HTTP-контракт, матрица |
+| ЛР3 | [lab-03-vue.md](docs/lab-03-vue.md), [отчёт](docs/reports/lab-03.md) | Каркас Vue 3, три экрана, поля из ЛР2 |
+| ЛР4 | [lab-04-router.md](docs/lab-04-router.md), [отчёт](docs/reports/lab-04.md) | Маршруты, компоненты, props, общий store |
+| ЛР5 | [lab-05-form.md](docs/lab-05-form.md), [отчёт](docs/reports/lab-05.md) | Валидация, `addItem`, успех, отказ, F5 |
 
 ## Как читать проект
 
@@ -136,18 +154,18 @@ npm run build
 4. [data-model.md](docs/data-model.md) — какие сущности и поля хранятся.
 5. [api-contract.md](docs/api-contract.md) — какими запросами клиент работает с сервером.
 6. [requirements-matrix.md](docs/requirements-matrix.md) — как требования связаны с моделью и API.
-7. [frontend/src/router.js](frontend/src/router.js) — три маршрута клиента.
-8. [frontend/src/App.vue](frontend/src/App.vue) — `AppHeader` и `RouterView`.
+7. [lab-03-vue.md](docs/lab-03-vue.md) и [lab-04-router.md](docs/lab-04-router.md) — как устроен клиент.
+8. [lab-05-form.md](docs/lab-05-form.md) — как форма пишет в общий массив.
+9. [frontend/src/router.js](frontend/src/router.js) и [frontend/src/ticketsStore.js](frontend/src/ticketsStore.js) — маршруты и данные.
 
 ## Воспроизводимый запуск
 
-Клонировать репозиторий, выполнить `cd frontend`, `npm install`, `npm run dev` — три адреса открываются на `http://localhost:5173`. Сервер и база на ЛР4 не нужны: API и PostgreSQL появятся в ЛР7–ЛР10.
+Клонировать репозиторий, выполнить `cd frontend`, `npm install`, `npm run dev` — три адреса открываются на `http://localhost:5173`. Форма на `/new` добавляет заявку в список; после F5 добавленные записи исчезают, пока нет сервера и базы. API и PostgreSQL появятся в ЛР7–ЛР10.
 
 ## Что дальше
 
-- **ЛР5:** форма и список в памяти: добавление заявки и проверка полей.
 - **ЛР6:** клиент API: загрузка списка с сервера вместо тестового массива.
-- **ЛР7–ЛР8:** ASP.NET Core Web API, контроллеры и валидация.
+- **ЛР7–ЛР8:** ASP.NET Core Web API, контроллеры и серверная валидация.
 - **ЛР9–ЛР10:** PostgreSQL, SQL, EF Core и миграции по `data-model.md`.
 - **ЛР11:** аутентификация и роли `Employee`, `SecurityAdmin`, `SecurityHead`.
 

@@ -10,7 +10,7 @@ import AppHeader from './components/AppHeader.vue'
     <RouterView />
 
     <footer class="app-footer">
-      <span>ЛР4 · Vue 3 + Vue Router</span>
+      <span>ЛР5 · Vue 3 + Vue Router</span>
       <span>Клиент работает без сервера</span>
     </footer>
   </div>

@@ -253,6 +253,22 @@ h1 {
   box-shadow: 0 0 0 3px rgba(29, 78, 216, 0.12);
 }
 
+.field input.is-invalid,
+.field textarea.is-invalid {
+  border-color: #dc2626;
+}
+
+.field input.is-invalid:focus,
+.field textarea.is-invalid:focus {
+  box-shadow: 0 0 0 3px rgba(220, 38, 38, 0.12);
+}
+
+.field-error {
+  color: #b91c1c;
+  font-size: 12px;
+  line-height: 1.35;
+}
+
 .field textarea {
   min-height: 120px;
   resize: vertical;

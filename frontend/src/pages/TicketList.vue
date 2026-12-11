@@ -29,9 +29,11 @@ import { items } from '../ticketsStore.js'
 
     <p class="note">
       Таблица получает массив через <code>props</code>, единственный источник —
-      <code>src/ticketsStore.js</code>. Поля <code>requestNumber</code>,
-      <code>purpose</code>, <code>contourId</code> и <code>status</code> совпадают
-      с контрактом API из ЛР2.
+      <code>src/ticketsStore.js</code>. Новая заявка появляется здесь после
+      отправки формы. После F5 остаются только тестовые записи: постоянного
+      хранилища пока нет. Поля <code>requestNumber</code>, <code>purpose</code>,
+      <code>contourId</code> и <code>status</code> совпадают с контрактом API из
+      ЛР2.
     </p>
   </main>
 </template>
