@@ -51,13 +51,12 @@
 
 ## Документы ЛР2
 
-| Документ | Что внутри | Что проверяет преподаватель |
-|----------|------------|------------------------------|
-| [architecture.md](docs/architecture.md) | Схема «Vue `:5173` → ASP.NET Core `:5000` → PostgreSQL `:5432`», две стрелки, пример запроса | Нет стрелки «браузер → БД», есть подпись «архитектура web-ИС семестра» |
-| [data-model.md](docs/data-model.md) | Три сущности, PK/FK, ER-диаграмма, проверка 3НФ, четыре статуса | `id` ≠ `requestNumber`, название контура не дублируется |
-| [api-contract.md](docs/api-contract.md) | `GET`, `POST`, два разных `PATCH`, коды ответов, JSON-примеры | Назначение и статус разделены, нет `DELETE` и `/create` |
-| [requirements-matrix.md](docs/requirements-matrix.md) | Три критерия ЛР1 → поля → запросы; все ФТ и НФТ | У каждого требования есть строка, у каждого запрета — HTTP-код |
-
+| Документ | Что внутри |
+|----------|------------|
+| [architecture.md](docs/architecture.md) | Схема «Vue `:5173` → ASP.NET Core `:5000` → PostgreSQL `:5432`», две стрелки, пример запроса |
+| [data-model.md](docs/data-model.md) | Три сущности, PK/FK, ER-диаграмма, проверка 3НФ, четыре статуса |
+| [api-contract.md](docs/api-contract.md) | `GET`, `POST`, два разных `PATCH`, коды ответов, JSON-примеры |
+| [requirements-matrix.md](docs/requirements-matrix.md) | Три критерия ЛР1 → поля → запросы; все ФТ и НФТ |
 ## Как читать проект
 
 1. Начать с [project-proposal.md](docs/project-proposal.md) — что за система и почему такая граница.
