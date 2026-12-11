@@ -13,4 +13,10 @@ public sealed class Ticket
     public string Justification { get; set; } = string.Empty;
 
     public string Status { get; set; } = "New";
+
+    public long? AssigneeUserId { get; set; }
+
+    public DateTimeOffset CreatedAt { get; set; }
+
+    public DateTimeOffset UpdatedAt { get; set; }
 }

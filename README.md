@@ -33,7 +33,8 @@
 | ЛР5 | Vue: форма и список в памяти | Валидация формы, добавление заявки, F5-сброс | Готово |
 | ЛР6 | Vue: клиент API и mock | `getTickets` / `createTicket`, четыре состояния списка, 400/500/нет связи | Готово |
 | ЛР7 | ASP.NET Core: каркас Web API | `backend/`, порт `5000`, Swagger, `/health`, `/info`, DI | Готово |
-| ЛР8+ | REST заявок, PostgreSQL, вход | Появятся в следующих работах | В плане |
+| ЛР8 | REST: заявки и валидация | `POST`/`GET`/два `PATCH`, `201`/`400`/`404`/`409`, Postman-коллекция | Готово |
+| ЛР9+ | PostgreSQL, EF Core, вход | Появятся в следующих работах | В плане |
 
 ## Структура репозитория
 
@@ -53,13 +54,11 @@
 |   |-- lab-05-form.md             # ЛР5: форма и список в памяти
 |   |-- lab-06-api.md              # ЛР6: API-модуль, mock, состояния
 |   |-- lab-07-api.md              # ЛР7: каркас ASP.NET Core Web API
+|   |-- lab-08-api.md              # ЛР8: REST заявок и валидация
+|   |-- api-collection/
+|   |   `-- access-requests.postman_collection.json
 |   `-- reports/
-|       |-- lab-02.md
-|       |-- lab-03.md
-|       |-- lab-04.md
-|       |-- lab-05.md
-|       |-- lab-06.md
-|       |-- lab-07.md
+|       |-- lab-02.md … lab-08.md
 |       `-- img/
 |-- frontend/
 |   |-- .env.example               # в Git; .env — локально и не в Git
@@ -97,16 +96,20 @@
     |-- Controllers/
     |   |-- InfoController.cs
     |   `-- TicketsController.cs
+    |-- Dtos/
+    |   |-- CreateAccessRequestRequest.cs
+    |   |-- AssignAccessRequestRequest.cs
+    |   |-- ChangeStatusRequest.cs
+    |   `-- AccessRequestResponse.cs
     |-- Services/
     |   |-- ITicketService.cs
-    |   `-- TicketService.cs
+    |   |-- TicketService.cs
+    |   `-- TicketOperationResult.cs
     |-- Models/
     |   `-- Ticket.cs
     `-- Data/
         `-- .gitkeep
 ```
-
-`frontend/` — клиент. `backend/` — сервер ЛР7.
 
 ## Запуск клиента
 
@@ -146,24 +149,56 @@ dotnet run
 | `http://localhost:5000/swagger` | Swagger UI в Development |
 | `http://localhost:5000/health` | `200` и `ok` |
 | `http://localhost:5000/info` | имя приложения, среда, версия, тип хранения |
-| `http://localhost:5000/api/access-requests` | `501` — заготовка, список появится в ЛР8 |
 
-**Данные заявок пока в памяти, после перезапуска пропадут.** В ЛР7 операции с заявками ещё не реализованы: `GET /api/access-requests` отвечает `501 Not Implemented`, а настоящее создание появится в ЛР8.
+**Данные заявок пока в памяти, после перезапуска пропадут.** PostgreSQL и EF Core появятся в ЛР9–ЛР10.
 
-**`/health` проверяет только доступность процесса (liveness), а не создание заявки.** Успешный `200` на `/health` не доказывает, что `POST /api/access-requests` уже готов.
+**`/health` проверяет только доступность процесса (liveness), а не создание заявки.** Успешный `200` на `/health` не доказывает, что `POST /api/access-requests` уже готов; создание проверяется отдельным запросом.
+
+## API заявок (ЛР8)
+
+| Метод и путь | Успех | Назначение |
+|--------------|-------|------------|
+| `POST /api/access-requests` | `201` | Создать заявку |
+| `GET /api/access-requests` | `200` | Список; пустой — `200 []` |
+| `GET /api/access-requests/{id}` | `200` | Одна заявка |
+| `PATCH /api/access-requests/{id}/assignee` | `200` | Назначить исполнителя |
+| `PATCH /api/access-requests/{id}/status` | `200` | Сменить статус |
+
+`DELETE` нет. Общего `PATCH` «обновить всё» нет: назначение и статус разделены.
+
+| Код | Когда |
+|-----|-------|
+| `200` | Чтение, назначение, смена статуса |
+| `201` | Создание; в ответе `id`, `requestNumber`, `status: New` |
+| `400` | Ошибка полей или неизвестный статус |
+| `404` | Нет заявки с таким `id` |
+| `409` | Действие противоречит состоянию процесса |
+| `405` | Например, `DELETE` |
+| `500` | Неожиданный сбой; клиенту безопасный ProblemDetails |
+
+Правила процесса: `New → InProgress` требует исполнителя; `InProgress → Closed` — только назначенный; отменить новую можно без исполнителя; `InProgress → Cancelled` — только назначенный. Повторная установка того же статуса и переходы из `Closed`/`Cancelled` — `409`.
+
+Текущий пользователь пока передаётся заголовком `X-User-Id`. Если заголовок указан и не совпадает с `assigneeUserId`, смена статуса даёт `409`. Без заголовка проверка личности откладывается до ЛР11.
+
+Для проверки безопасного `500` в Development можно отправить `X-Test-Crash: 1` при создании: сервер пишет одну строку в лог, клиент получает ProblemDetails без stack trace. В обычных запросах заголовок не используется.
+
+### Коллекция запросов
+
+`docs/api-collection/access-requests.postman_collection.json` — 8 запросов: создание `201`, статус без исполнителя `409`, назначение и два перехода, короткая цель `400`, несуществующий `id` `404`, список `200`.
+
+Импортировать в Postman; переменная `baseUrl = http://localhost:5000`. После создания коллекция сохраняет `ticketId`.
 
 ## Слои backend
 
 | Папка | Назначение |
 |-------|------------|
-| `Controllers/` | HTTP-контроллеры: `/info`, заготовка `/api/access-requests` |
-| `Services/` | правила приложения и заготовка `ITicketService` |
-| `Models/` | модели, начиная с `Ticket` |
+| `Controllers/` | HTTP-контроллеры: `/info`, `/api/access-requests` |
+| `Dtos/` | входные и выходные DTO API |
+| `Services/` | правила процесса и список в памяти |
+| `Models/` | модель `Ticket` |
 | `Data/` | место для доступа к данным в ЛР9–ЛР10 |
 
-`ITicketService` зарегистрирован в `Program.cs` через `AddSingleton`. `InfoController` получает его через конструктор, а не создаёт через `new`. Поэтому реализацию хранения можно заменить, не переписывая контроллер.
-
-Swagger подключён в Development: `AddSwaggerGen`, `UseSwagger`, `UseSwaggerUI`. `bin/` и `obj/` исключены из Git.
+`ITicketService` зарегистрирован в `Program.cs` через `AddSingleton`. Контроллер получает его через конструктор, а не создаёт через `new`. DTO не содержат `id`, `requestNumber` и `status` при создании — их задаёт сервер.
 
 ## Маршруты клиента
 
@@ -173,28 +208,7 @@ Swagger подключён в Development: `AddSwaggerGen`, `UseSwagger`, `UseSw
 | `http://localhost:5173/new` | `pages/TicketNew.vue` | Форма создания с проверкой и отправкой |
 | `http://localhost:5173/login` | `pages/Login.vue` | Логин, пароль и кнопка входа |
 
-Меню собрано из `RouterLink`. `AppHeader` находится в `App.vue` снаружи `RouterView`.
-
-`/new` — маршрут Vue, а не HTTP-запрос. Клиент пока работает с mock; отключение mock и подключение к реальному API — ЛР12.
-
-## API и состояния клиента
-
-Адрес API задаётся в `.env`:
-
-```dotenv
-VITE_API_BASE_URL=http://localhost:5000
-VITE_USE_MOCK=true
-```
-
-| Функция | Назначение |
-|---------|------------|
-| `getTickets()` | Получить список заявок |
-| `createTicket(body)` | Создать заявку и вернуть запись с `id`, `requestNumber`, `status` |
-| `getApiErrorMessage(error)` | Превратить ошибку в понятный текст |
-
-Список имеет четыре взаимоисключающих состояния: `loading`, `empty`, `data`, `error`. Форма блокирует кнопку на время запроса и различает `400`, `500` и отсутствие связи.
-
-Для демонстрации mock: `/?empty=1`, `/?force500=1`, `/new?force500=1`, `/new?real=1`.
+Клиент пока работает с mock; отключение mock и подключение к реальному API — ЛР12.
 
 ## Документы по лабораторным
 
@@ -207,6 +221,7 @@ VITE_USE_MOCK=true
 | ЛР5 | [lab-05-form.md](docs/lab-05-form.md), [отчёт](docs/reports/lab-05.md) | Валидация, добавление в память, успех/отказ/F5 |
 | ЛР6 | [lab-06-api.md](docs/lab-06-api.md), [отчёт](docs/reports/lab-06.md) | API-модуль, mock, четыре состояния, 400/500/нет связи |
 | ЛР7 | [lab-07-api.md](docs/lab-07-api.md), [отчёт](docs/reports/lab-07.md) | ASP.NET Core, порт 5000, Swagger, `/health`, `/info`, DI |
+| ЛР8 | [lab-08-api.md](docs/lab-08-api.md), [отчёт](docs/reports/lab-08.md), [Postman-коллекция](docs/api-collection/access-requests.postman_collection.json) | REST заявок, валидация, 201/400/404/409, безопасный 500 |
 
 ## Как читать проект
 
@@ -219,7 +234,7 @@ VITE_USE_MOCK=true
 7. [lab-03-vue.md](docs/lab-03-vue.md), [lab-04-router.md](docs/lab-04-router.md), [lab-05-form.md](docs/lab-05-form.md) — как устроен клиент.
 8. [lab-06-api.md](docs/lab-06-api.md) — API-модуль, mock и состояния интерфейса.
 9. [lab-07-api.md](docs/lab-07-api.md) — каркас сервера, Swagger и DI.
-10. [frontend/src/api/tickets.js](frontend/src/api/tickets.js) и [backend/Program.cs](backend/Program.cs) — клиентский API-модуль и серверная точка входа.
+10. [lab-08-api.md](docs/lab-08-api.md) — REST заявок и валидация.
 
 ## Воспроизводимый запуск
 
@@ -240,13 +255,13 @@ dotnet restore
 dotnet run
 ```
 
-Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Проверить сервер можно отдельно: Swagger, `/health`, `/info`. Клиент пока работает с mock; реальное подключение — в ЛР12.
+Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Swagger и `/health` проверяются отдельно. Клиент пока работает с mock; реальное подключение — в ЛР12.
 
 ## Что дальше
 
-- **ЛР8:** REST заявок: `GET`/`POST`, валидация, `201`/`400`.
-- **ЛР9–ЛР10:** PostgreSQL, SQL, EF Core и миграции.
+- **ЛР9:** PostgreSQL и SQL.
+- **ЛР10:** EF Core, миграции и постоянное хранение заявок.
 - **ЛР11:** аутентификация и роли `Employee`, `SecurityAdmin`, `SecurityHead`.
 - **ЛР12:** отключить mock и подключить клиент к реальному API.
 
-Имена полей и путей из ЛР2 не меняются: по ним уже написаны документы, клиент и серверный каркас.
+Имена полей и путей из ЛР2 не меняются: по ним уже написаны документы, клиент и сервер.
