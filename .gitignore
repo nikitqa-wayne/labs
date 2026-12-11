@@ -1,6 +1,10 @@
 # .NET
 bin/
 obj/
+.nuget-feed/
+.nuget-packages/
+.nuget-cache/
+.dotnet/
 *.user
 *.suo
 *.userosscache

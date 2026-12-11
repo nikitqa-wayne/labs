@@ -13,7 +13,7 @@
 | Слой | Технология | Порт в разработке |
 |------|------------|-------------------|
 | Клиент | Vue 3 + Vite + Vue Router, JavaScript | `5173` |
-| Сервер | ASP.NET Core Web API | `5000` |
+| Сервер | ASP.NET Core Web API, .NET 9 | `5000` |
 | База данных | PostgreSQL | `5432` |
 
 ## Описание проекта
@@ -32,7 +32,8 @@
 | ЛР4 | Vue: компоненты и маршруты | `vue-router`, страницы, `AppHeader`, `TicketTable`, общий store | Готово |
 | ЛР5 | Vue: форма и список в памяти | Валидация формы, добавление заявки, F5-сброс | Готово |
 | ЛР6 | Vue: клиент API и mock | `getTickets` / `createTicket`, четыре состояния списка, 400/500/нет связи | Готово |
-| ЛР7+ | ASP.NET Core, PostgreSQL, вход | Появятся в следующих работах | В плане |
+| ЛР7 | ASP.NET Core: каркас Web API | `backend/`, порт `5000`, Swagger, `/health`, `/info`, DI | Готово |
+| ЛР8+ | REST заявок, PostgreSQL, вход | Появятся в следующих работах | В плане |
 
 ## Структура репозитория
 
@@ -51,41 +52,61 @@
 |   |-- lab-04-router.md           # ЛР4: компоненты и маршруты
 |   |-- lab-05-form.md             # ЛР5: форма и список в памяти
 |   |-- lab-06-api.md              # ЛР6: API-модуль, mock, состояния
+|   |-- lab-07-api.md              # ЛР7: каркас ASP.NET Core Web API
 |   `-- reports/
 |       |-- lab-02.md
 |       |-- lab-03.md
 |       |-- lab-04.md
 |       |-- lab-05.md
 |       |-- lab-06.md
+|       |-- lab-07.md
 |       `-- img/
-`-- frontend/
-    |-- .env.example               # в Git; .env — локально и не в Git
-    |-- package.json
-    |-- package-lock.json
-    |-- index.html
-    |-- vite.config.js
-    |-- public/
-    |   `-- favicon.svg
-    `-- src/
-        |-- main.js
-        |-- App.vue
-        |-- router.js
-        |-- ticketsStore.js
-        |-- api/
-        |   |-- tickets.js
-        |   `-- mockTickets.js
-        |-- assets/
-        |   `-- main.css
-        |-- components/
-        |   |-- AppHeader.vue
-        |   `-- TicketTable.vue
-        `-- pages/
-            |-- TicketList.vue
-            |-- TicketNew.vue
-            `-- Login.vue
+|-- frontend/
+|   |-- .env.example               # в Git; .env — локально и не в Git
+|   |-- package.json
+|   |-- package-lock.json
+|   |-- index.html
+|   |-- vite.config.js
+|   |-- public/
+|   |   `-- favicon.svg
+|   `-- src/
+|       |-- main.js
+|       |-- App.vue
+|       |-- router.js
+|       |-- ticketsStore.js
+|       |-- api/
+|       |   |-- tickets.js
+|       |   `-- mockTickets.js
+|       |-- assets/
+|       |   `-- main.css
+|       |-- components/
+|       |   |-- AppHeader.vue
+|       |   `-- TicketTable.vue
+|       `-- pages/
+|           |-- TicketList.vue
+|           |-- TicketNew.vue
+|           `-- Login.vue
+`-- backend/
+    |-- backend.csproj
+    |-- Program.cs
+    |-- appsettings.json
+    |-- appsettings.Development.json
+    |-- backend.http
+    |-- Properties/
+    |   `-- launchSettings.json     # HTTP-порт 5000
+    |-- Controllers/
+    |   |-- InfoController.cs
+    |   `-- TicketsController.cs
+    |-- Services/
+    |   |-- ITicketService.cs
+    |   `-- TicketService.cs
+    |-- Models/
+    |   `-- Ticket.cs
+    `-- Data/
+        `-- .gitkeep
 ```
 
-`frontend/` — клиент. Папка `backend/` появится на ЛР7–ЛР8.
+`frontend/` — клиент. `backend/` — сервер ЛР7.
 
 ## Запуск клиента
 
@@ -108,14 +129,43 @@ cp .env.example .env
 
 `.env` хранится локально и не коммитится. В Git есть только `.env.example` без секретов.
 
-Сборка:
+## Запуск API
+
+Нужен .NET SDK 8 или новее.
 
 ```bash
-cd frontend
-npm run build
+cd backend
+dotnet restore
+dotnet run
 ```
 
-## Маршруты и экраны
+Сервер слушает `http://localhost:5000`.
+
+| Адрес | Что открывается |
+|-------|-----------------|
+| `http://localhost:5000/swagger` | Swagger UI в Development |
+| `http://localhost:5000/health` | `200` и `ok` |
+| `http://localhost:5000/info` | имя приложения, среда, версия, тип хранения |
+| `http://localhost:5000/api/access-requests` | `501` — заготовка, список появится в ЛР8 |
+
+**Данные заявок пока в памяти, после перезапуска пропадут.** В ЛР7 операции с заявками ещё не реализованы: `GET /api/access-requests` отвечает `501 Not Implemented`, а настоящее создание появится в ЛР8.
+
+**`/health` проверяет только доступность процесса (liveness), а не создание заявки.** Успешный `200` на `/health` не доказывает, что `POST /api/access-requests` уже готов.
+
+## Слои backend
+
+| Папка | Назначение |
+|-------|------------|
+| `Controllers/` | HTTP-контроллеры: `/info`, заготовка `/api/access-requests` |
+| `Services/` | правила приложения и заготовка `ITicketService` |
+| `Models/` | модели, начиная с `Ticket` |
+| `Data/` | место для доступа к данным в ЛР9–ЛР10 |
+
+`ITicketService` зарегистрирован в `Program.cs` через `AddSingleton`. `InfoController` получает его через конструктор, а не создаёт через `new`. Поэтому реализацию хранения можно заменить, не переписывая контроллер.
+
+Swagger подключён в Development: `AddSwaggerGen`, `UseSwagger`, `UseSwaggerUI`. `bin/` и `obj/` исключены из Git.
+
+## Маршруты клиента
 
 | Адрес | Компонент | Что видно |
 |-------|-----------|-----------|
@@ -123,11 +173,11 @@ npm run build
 | `http://localhost:5173/new` | `pages/TicketNew.vue` | Форма создания с проверкой и отправкой |
 | `http://localhost:5173/login` | `pages/Login.vue` | Логин, пароль и кнопка входа |
 
-Меню собрано из `RouterLink`. `AppHeader` находится в `App.vue` снаружи `RouterView`, поэтому шапка остаётся на всех маршрутах.
+Меню собрано из `RouterLink`. `AppHeader` находится в `App.vue` снаружи `RouterView`.
 
-`/new` — маршрут Vue, а не HTTP-запрос. Создание идёт через `createTicket()` в API-модуле.
+`/new` — маршрут Vue, а не HTTP-запрос. Клиент пока работает с mock; отключение mock и подключение к реальному API — ЛР12.
 
-## API и состояния
+## API и состояния клиента
 
 Адрес API задаётся в `.env`:
 
@@ -142,50 +192,9 @@ VITE_USE_MOCK=true
 | `createTicket(body)` | Создать заявку и вернуть запись с `id`, `requestNumber`, `status` |
 | `getApiErrorMessage(error)` | Превратить ошибку в понятный текст |
 
-Пока `VITE_USE_MOCK=true`, данные формирует `src/api/mockTickets.js` с задержкой 500 мс. Страницы не импортируют mock напрямую — только функции API-модуля.
+Список имеет четыре взаимоисключающих состояния: `loading`, `empty`, `data`, `error`. Форма блокирует кнопку на время запроса и различает `400`, `500` и отсутствие связи.
 
-Список имеет четыре взаимоисключающих состояния:
-
-| Состояние | Что видно |
-|-----------|-----------|
-| `loading` | «Загрузка…» и спиннер |
-| `empty` | «Записей пока нет» |
-| `data` | Таблица заявок |
-| `error` | Сообщение об ошибке и кнопка «Повторить» |
-
-Форма блокирует кнопку на время запроса: `disabled`, текст «Создаём…». Повторный клик не создаёт дубликат. После ошибки кнопка снова активна, поля остаются заполненными.
-
-Ошибки различаются:
-
-| Случай | Текст |
-|--------|-------|
-| `400` | «Проверьте поля: сервер отклонил данные.» |
-| `500` | «Сервер не смог обработать запрос. Попробуйте позже.» |
-| Нет связи | «Нет связи с сервером. Проверьте, что приложение запущено.» |
-
-`400` и `500` — ответы сервера, они обрабатываются через `response.ok`. В `catch` попадает отсутствие ответа.
-
-Для демонстрации mock:
-
-- `/?empty=1` — пустой список;
-- `/?force500=1` — ошибка 500 у списка;
-- `/new?force500=1` — ошибка 500 при создании;
-- `/new?real=1` — отключить mock и проверить реальный `fetch`.
-
-## Компоненты и данные
-
-| Файл | Роль |
-|------|------|
-| `components/AppHeader.vue` | Шапка и меню из `RouterLink` |
-| `components/TicketTable.vue` | Таблица; получает массив через обязательный prop `items` |
-| `pages/TicketList.vue` | Загружает список через `getTickets`, показывает одно из четырёх состояний |
-| `pages/TicketNew.vue` | Проверяет поля, вызывает `createTicket`, блокирует кнопку |
-| `pages/Login.vue` | Страница входа; заготовка без авторизации |
-| `ticketsStore.js` | Кэш `items`: `setItems` после загрузки, `addItem` после создания |
-| `api/tickets.js` | `getTickets`, `createTicket`, обработка ошибок |
-| `api/mockTickets.js` | Mock с задержкой 500 мс, списком, созданием и ответами 400/500 |
-
-Таблица не хранит собственную копию массива: она рисует то, что получила через `props`.
+Для демонстрации mock: `/?empty=1`, `/?force500=1`, `/new?force500=1`, `/new?real=1`.
 
 ## Документы по лабораторным
 
@@ -197,6 +206,7 @@ VITE_USE_MOCK=true
 | ЛР4 | [lab-04-router.md](docs/lab-04-router.md), [отчёт](docs/reports/lab-04.md) | Маршруты, компоненты, props, общий store |
 | ЛР5 | [lab-05-form.md](docs/lab-05-form.md), [отчёт](docs/reports/lab-05.md) | Валидация, добавление в память, успех/отказ/F5 |
 | ЛР6 | [lab-06-api.md](docs/lab-06-api.md), [отчёт](docs/reports/lab-06.md) | API-модуль, mock, четыре состояния, 400/500/нет связи |
+| ЛР7 | [lab-07-api.md](docs/lab-07-api.md), [отчёт](docs/reports/lab-07.md) | ASP.NET Core, порт 5000, Swagger, `/health`, `/info`, DI |
 
 ## Как читать проект
 
@@ -208,17 +218,35 @@ VITE_USE_MOCK=true
 6. [requirements-matrix.md](docs/requirements-matrix.md) — как требования связаны с моделью и API.
 7. [lab-03-vue.md](docs/lab-03-vue.md), [lab-04-router.md](docs/lab-04-router.md), [lab-05-form.md](docs/lab-05-form.md) — как устроен клиент.
 8. [lab-06-api.md](docs/lab-06-api.md) — API-модуль, mock и состояния интерфейса.
-9. [frontend/src/api/tickets.js](frontend/src/api/tickets.js) и [frontend/src/router.js](frontend/src/router.js) — источник данных и маршруты.
+9. [lab-07-api.md](docs/lab-07-api.md) — каркас сервера, Swagger и DI.
+10. [frontend/src/api/tickets.js](frontend/src/api/tickets.js) и [backend/Program.cs](backend/Program.cs) — клиентский API-модуль и серверная точка входа.
 
 ## Воспроизводимый запуск
 
-Клонировать репозиторий, скопировать `.env.example` в `.env`, выполнить `cd frontend`, `npm install`, `npm run dev`. Открываются три адреса на `http://localhost:5173`. Пока `VITE_USE_MOCK=true`, клиент работает без сервера: список и создание идут через mock. Для проверки реального `fetch` открыть `/new?real=1`; без запущенного API появится сообщение «Нет связи с сервером».
+Клиент:
+
+```powershell
+cd frontend
+Copy-Item .env.example .env
+npm install
+npm run dev
+```
+
+Сервер:
+
+```bash
+cd backend
+dotnet restore
+dotnet run
+```
+
+Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Проверить сервер можно отдельно: Swagger, `/health`, `/info`. Клиент пока работает с mock; реальное подключение — в ЛР12.
 
 ## Что дальше
 
-- **ЛР7–ЛР8:** ASP.NET Core Web API по контракту ЛР2.
+- **ЛР8:** REST заявок: `GET`/`POST`, валидация, `201`/`400`.
 - **ЛР9–ЛР10:** PostgreSQL, SQL, EF Core и миграции.
 - **ЛР11:** аутентификация и роли `Employee`, `SecurityAdmin`, `SecurityHead`.
 - **ЛР12:** отключить mock и подключить клиент к реальному API.
 
-Имена полей и путей из ЛР2 не меняются: по ним уже написаны документы и клиент.
+Имена полей и путей из ЛР2 не меняются: по ним уже написаны документы, клиент и серверный каркас.
