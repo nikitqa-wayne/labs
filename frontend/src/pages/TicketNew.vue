@@ -1,6 +1,7 @@
 <script setup>
 import { ref } from 'vue'
 import { useRouter, RouterLink } from 'vue-router'
+import { createTicket, getApiErrorMessage } from '../api/tickets.js'
 import { addItem } from '../ticketsStore.js'
 
 const router = useRouter()
@@ -16,6 +17,9 @@ const errors = ref({
   contourId: '',
   justification: '',
 })
+
+const isSubmitting = ref(false)
+const submitError = ref('')
 
 function validate() {
   const purpose = form.value.purpose.trim()
@@ -49,16 +53,30 @@ function validate() {
   return { purpose, contourId, justification }
 }
 
-function onCreate() {
+async function onCreate() {
+  if (isSubmitting.value) {
+    return
+  }
+
   const data = validate()
   if (!data) {
     return
   }
 
-  addItem(data)
-  form.value = { purpose: '', contourId: '', justification: '' }
-  errors.value = { purpose: '', contourId: '', justification: '' }
-  router.push('/')
+  isSubmitting.value = true
+  submitError.value = ''
+
+  try {
+    const created = await createTicket(data)
+    addItem(created)
+    form.value = { purpose: '', contourId: '', justification: '' }
+    errors.value = { purpose: '', contourId: '', justification: '' }
+    router.push('/')
+  } catch (error) {
+    submitError.value = getApiErrorMessage(error)
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 
@@ -69,9 +87,9 @@ function onCreate() {
         <p class="eyebrow">Новая запись</p>
         <h1>Создание заявки</h1>
         <p class="lead">
-          После успешной проверки заявка добавится в общий массив и откроется
-          список. Данные хранятся в памяти браузера: после F5 останутся только
-          тестовые записи.
+          Форма проверяет поля на клиенте, затем вызывает
+          <code>createTicket()</code>. Пока идёт запрос, кнопка заблокирована,
+          поэтому повторный клик не создаст дубликат.
         </p>
       </div>
     </div>
@@ -79,7 +97,12 @@ function onCreate() {
     <section class="panel form-panel" aria-labelledby="create-title">
       <h2 id="create-title">Заявка на доступ</h2>
 
-      <form class="request-form" novalidate @submit.prevent="onCreate">
+      <form
+        class="request-form"
+        novalidate
+        :aria-busy="isSubmitting"
+        @submit.prevent="onCreate"
+      >
         <div class="field">
           <label for="purpose">
             Цель доступа
@@ -152,8 +175,14 @@ function onCreate() {
           </p>
         </div>
 
+        <p v-if="submitError" class="form-message form-message--error" role="alert">
+          {{ submitError }}
+        </p>
+
         <div class="form-actions">
-          <button class="btn btn-primary" type="submit">Создать</button>
+          <button class="btn btn-primary" type="submit" :disabled="isSubmitting">
+            {{ isSubmitting ? 'Создаём…' : 'Создать' }}
+          </button>
           <RouterLink to="/" class="btn btn-ghost">Отмена</RouterLink>
         </div>
       </form>
