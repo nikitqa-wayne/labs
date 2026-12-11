@@ -1,0 +1,68 @@
+:root {
+  --bg: #f3f7fc;
+  --surface: #ffffff;
+  --surface-soft: #f8fbff;
+  --border: #d9e3f0;
+  --border-strong: #c3d2e6;
+  --text: #0f1b2d;
+  --muted: #5a6b82;
+  --accent: #1d4ed8;
+  --accent-dark: #173ea8;
+  --accent-soft: #e7efff;
+  --shadow: 0 12px 32px rgba(15, 27, 45, 0.08);
+  --radius: 16px;
+  --sans: "Segoe UI", system-ui, -apple-system, BlinkMacSystemFont, sans-serif;
+
+  font-family: var(--sans);
+  color: var(--text);
+  background: var(--bg);
+  font-synthesis: none;
+  text-rendering: optimizeLegibility;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  min-height: 100%;
+}
+
+body {
+  min-width: 320px;
+  min-height: 100vh;
+  margin: 0;
+  background:
+    radial-gradient(circle at 8% 0%, #e4eeff 0, transparent 38%),
+    radial-gradient(circle at 100% 10%, #e8f7ff 0, transparent 32%),
+    var(--bg);
+}
+
+button,
+input,
+textarea {
+  font: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+h1,
+h2,
+h3,
+p {
+  margin: 0;
+}
+
+#app {
+  min-height: 100vh;
+}
+
+:focus-visible {
+  outline: 3px solid rgba(29, 78, 216, 0.4);
+  outline-offset: 2px;
+}
