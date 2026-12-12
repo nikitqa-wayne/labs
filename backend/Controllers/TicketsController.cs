@@ -48,6 +48,7 @@ public sealed class TicketsController : ControllerBase
     [HttpPost]
     [ProducesResponseType(typeof(AccessRequestResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public ActionResult<AccessRequestResponse> Create(
         [FromBody] CreateAccessRequestRequest request)
     {
@@ -65,6 +66,14 @@ public sealed class TicketsController : ControllerBase
         if (result.Status == TicketOperationStatus.ValidationError)
         {
             return ValidationProblem(detail: result.Error);
+        }
+
+        if (result.Status == TicketOperationStatus.Conflict)
+        {
+            return Problem(
+                statusCode: StatusCodes.Status409Conflict,
+                title: "Конфликт состояния",
+                detail: result.Error);
         }
 
         var created = AccessRequestResponse.FromTicket(result.Ticket!);

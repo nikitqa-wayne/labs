@@ -14,6 +14,7 @@
 |------|------------|-------------------|
 | Клиент | Vue 3 + Vite + Vue Router, JavaScript | `5173` |
 | Сервер | ASP.NET Core Web API, .NET 9 | `5000` |
+| ORM | EF Core 9 + Npgsql 9.0.4 | — |
 | База данных | PostgreSQL 17 | `5432` |
 
 ## Описание проекта
@@ -35,7 +36,8 @@
 | ЛР7 | ASP.NET Core: каркас Web API | `backend/`, порт `5000`, Swagger, `/health`, `/info`, DI | Готово |
 | ЛР8 | REST: заявки и валидация | `POST`/`GET`/два `PATCH`, `201`/`400`/`404`/`409`, Postman-коллекция | Готово |
 | ЛР9 | PostgreSQL и SQL | `db/schema.sql`, `seed.sql`, `queries.sql`, индексы, `JOIN` и `GROUP BY` | Готово |
-| ЛР10+ | EF Core, вход, интеграция | Появятся в следующих работах | В плане |
+| ЛР10 | EF Core: сервер пишет в базу | `AppDbContext`, миграция `InitialCreate`, PostgreSQL, рестарт-тест | Готово |
+| ЛР11+ | Вход и интеграция клиента | Появятся в следующих работах | В плане |
 
 ## Структура репозитория
 
@@ -61,10 +63,11 @@
 |   |-- lab-07-api.md              # ЛР7: каркас ASP.NET Core Web API
 |   |-- lab-08-api.md              # ЛР8: REST заявок и валидация
 |   |-- lab-09-db.md               # ЛР9: схема PostgreSQL и SQL-запросы
+|   |-- lab-10-ef.md               # ЛР10: EF Core и миграции
 |   |-- api-collection/
 |   |   `-- access-requests.postman_collection.json
 |   `-- reports/
-|       |-- lab-02.md … lab-09.md
+|       |-- lab-02.md … lab-10.md
 |       `-- img/
 |-- frontend/
 |   |-- .env.example               # в Git; .env — локально и не в Git
@@ -92,10 +95,11 @@
 |           |-- TicketNew.vue
 |           `-- Login.vue
 `-- backend/
-    |-- backend.csproj
-    |-- Program.cs
+    |-- backend.csproj              # EF Core, Npgsql, UserSecretsId
+    |-- Program.cs                  # DbContext, Npgsql, scoped-сервис
     |-- appsettings.json
     |-- appsettings.Development.json
+    |-- appsettings.Development.json.example  # пример без пароля
     |-- backend.http
     |-- Properties/
     |   `-- launchSettings.json     # HTTP-порт 5000
@@ -109,12 +113,18 @@
     |   `-- AccessRequestResponse.cs
     |-- Services/
     |   |-- ITicketService.cs
-    |   |-- TicketService.cs
+    |   |-- TicketService.cs        # работа через AppDbContext
     |   `-- TicketOperationResult.cs
     |-- Models/
-    |   `-- Ticket.cs
+    |   |-- Ticket.cs
+    |   |-- User.cs
+    |   `-- NetworkContour.cs
+    |-- Migrations/
+    |   |-- 20261212092915_InitialCreate.cs
+    |   |-- 20261212092915_InitialCreate.Designer.cs
+    |   `-- AppDbContextModelSnapshot.cs
     `-- Data/
-        `-- .gitkeep
+        `-- AppDbContext.cs
 ```
 
 ## Запуск клиента
@@ -140,13 +150,19 @@ cp .env.example .env
 
 ## Запуск API
 
-Нужен .NET SDK 8 или новее.
+Нужны .NET SDK 9 и PostgreSQL 17.
 
 ```bash
+createdb vpn_access_ef
 cd backend
+dotnet tool install --global dotnet-ef --version 9.0.4
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=vpn_access_ef;Username=postgres;Password=ВАШ_ПАРОЛЬ"
 dotnet restore
+dotnet ef database update
 dotnet run
 ```
+
+Строка подключения хранится в user-secrets и не попадает в Git. В `backend/appsettings.Development.json.example` есть пример без пароля.
 
 Сервер слушает `http://localhost:5000`.
 
@@ -156,11 +172,11 @@ dotnet run
 | `http://localhost:5000/health` | `200` и `ok` |
 | `http://localhost:5000/info` | имя приложения, среда, версия, тип хранения |
 
-**REST API пока хранит заявки в памяти, после перезапуска они пропадут.** Схема PostgreSQL и учебные данные уже готовы в ЛР9 (`db/`), но сервер к базе ещё не подключён: EF Core — ЛР10.
+**REST API читает и пишет PostgreSQL через EF Core.** После перезапуска сервера заявки остаются в базе. Миграция `backend/Migrations/20261212092915_InitialCreate.cs` создаёт таблицы; `database update` повторно ничего не меняет.
 
 **`/health` проверяет только доступность процесса (liveness), а не создание заявки.** Успешный `200` на `/health` не доказывает, что `POST /api/access-requests` уже готов; создание проверяется отдельным запросом.
 
-## API заявок (ЛР8)
+## API заявок (ЛР8–ЛР10)
 
 | Метод и путь | Успех | Назначение |
 |--------------|-------|------------|
@@ -185,6 +201,8 @@ dotnet run
 Правила процесса: `New → InProgress` требует исполнителя; `InProgress → Closed` — только назначенный; отменить новую можно без исполнителя; `InProgress → Cancelled` — только назначенный. Повторная установка того же статуса и переходы из `Closed`/`Cancelled` — `409`.
 
 Текущий пользователь пока передаётся заголовком `X-User-Id`. Если заголовок указан и не совпадает с `assigneeUserId`, смена статуса даёт `409`. Без заголовка проверка личности откладывается до ЛР11.
+
+Автор новой заявки пока фиксирован: `created_by_user_id = 1`. Причина отмены, если клиент её не передал, заполняется сервером, чтобы `CHECK` ЛР9 не давал `500`. Оба правила временные и относятся к ЛР10.
 
 Для проверки безопасного `500` в Development можно отправить `X-Test-Crash: 1` при создании: сервер пишет одну строку в лог, клиент получает ProblemDetails без stack trace. В обычных запросах заголовок не используется.
 
@@ -222,7 +240,35 @@ psql -d vpn_access -f db/queries.sql
 | Быстрый фильтр по статусу | `ix_access_requests_status` |
 | Быстрый `JOIN` по контуру | `ix_access_requests_contour` |
 
-Проверено на PostgreSQL 17.6: после перезапуска сервера в таблице остаются 7 заявок. Пароль PostgreSQL задаётся при установке и в репозиторий не попадает; в seed лежат только учебные заглушки вместо настоящих хешей.
+Проверено на PostgreSQL 17.6: после перезапуска PostgreSQL в таблице `vpn_access` остаются 7 заявок. Пароль PostgreSQL задаётся при установке и в репозиторий не попадает; в seed лежат только учебные заглушки вместо настоящих хешей.
+
+## EF Core (ЛР10)
+
+Для ЛР10 используется отдельная БД `vpn_access_ef`: ручная SQL-схема ЛР9 остаётся справкой, а таблицы для API создаёт миграция EF Core. Не запускайте `db/schema.sql` и `db/seed.sql` в `vpn_access_ef`: для неё источник схемы — миграция.
+
+| Компонент | Версия |
+|-----------|--------|
+| EF Core | 9.0.4 |
+| Npgsql.EntityFrameworkCore.PostgreSQL | 9.0.4 |
+| dotnet-ef | 9.0.4 |
+
+| Класс | Таблица |
+|-------|---------|
+| `Ticket` | `access_requests` |
+| `User` | `users` |
+| `NetworkContour` | `network_contours` |
+
+`AppDbContext` задаёт `snake_case`-имена, длины, `CHECK`, внешние ключи и индексы. Миграция также добавляет 6 пользователей и 3 контура; заявок при первом запуске нет.
+
+```bash
+cd backend
+dotnet ef migrations add InitialCreate   # уже создана и лежит в Git
+dotnet ef database update
+```
+
+Проверенный рестарт-тест: заявка `id = 2` (`VPN-2026-002`, статус `New`, исполнитель `5`) создана через API, API остановлен и запущен снова, `GET /api/access-requests/2` вернул те же поля. Повторный `database update` вывел `No migrations were applied`.
+
+Пока нет авторизации ЛР11, автор новой заявки — пользователь `id = 1`. Причина отмены, если клиент её не передал, заполняется сервером, чтобы `CHECK` ЛР9 не давал `500`.
 
 ## Слои backend
 
@@ -230,11 +276,12 @@ psql -d vpn_access -f db/queries.sql
 |-------|------------|
 | `Controllers/` | HTTP-контроллеры: `/info`, `/api/access-requests` |
 | `Dtos/` | входные и выходные DTO API |
-| `Services/` | правила процесса и список в памяти |
-| `Models/` | модель `Ticket` |
-| `Data/` | место для EF Core в ЛР10; SQL-схема пока в `db/` |
+| `Services/` | правила процесса и запись через `AppDbContext` |
+| `Models/` | `Ticket`, `User`, `NetworkContour` |
+| `Data/` | `AppDbContext` и настройка таблиц |
+| `Migrations/` | `InitialCreate` и снимок модели |
 
-`ITicketService` зарегистрирован в `Program.cs` через `AddSingleton`. Контроллер получает его через конструктор, а не создаёт через `new`. DTO не содержат `id`, `requestNumber` и `status` при создании — их задаёт сервер.
+`ITicketService` зарегистрирован в `Program.cs` через `AddScoped`, потому что `AppDbContext` живёт в пределах HTTP-запроса. Контроллер получает сервис через конструктор, а не создаёт через `new`. DTO не содержат `id`, `requestNumber` и `status` при создании — их задаёт сервер.
 
 ## Маршруты клиента
 
@@ -259,6 +306,7 @@ psql -d vpn_access -f db/queries.sql
 | ЛР7 | [lab-07-api.md](docs/lab-07-api.md), [отчёт](docs/reports/lab-07.md) | ASP.NET Core, порт 5000, Swagger, `/health`, `/info`, DI |
 | ЛР8 | [lab-08-api.md](docs/lab-08-api.md), [отчёт](docs/reports/lab-08.md), [Postman-коллекция](docs/api-collection/access-requests.postman_collection.json) | REST заявок, валидация, 201/400/404/409, безопасный 500 |
 | ЛР9 | [lab-09-db.md](docs/lab-09-db.md), [отчёт](docs/reports/lab-09.md) | PostgreSQL, три таблицы, ключи, CHECK, индексы, seed, JOIN и GROUP BY |
+| ЛР10 | [lab-10-ef.md](docs/lab-10-ef.md), [отчёт](docs/reports/lab-10.md) | EF Core, `AppDbContext`, миграция, PostgreSQL, рестарт-тест |
 
 ## Как читать проект
 
@@ -273,6 +321,7 @@ psql -d vpn_access -f db/queries.sql
 9. [lab-07-api.md](docs/lab-07-api.md) — каркас сервера, Swagger и DI.
 10. [lab-08-api.md](docs/lab-08-api.md) — REST заявок и валидация.
 11. [lab-09-db.md](docs/lab-09-db.md) — SQL-схема, индексы и обязательные запросы.
+12. [lab-10-ef.md](docs/lab-10-ef.md) — EF Core, миграции и хранение заявок в PostgreSQL.
 
 ## Воспроизводимый запуск
 
@@ -285,15 +334,19 @@ npm install
 npm run dev
 ```
 
-Сервер:
+Сервер (ЛР10):
 
 ```bash
+createdb vpn_access_ef
 cd backend
+dotnet tool install --global dotnet-ef --version 9.0.4
+dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=vpn_access_ef;Username=postgres;Password=ВАШ_ПАРОЛЬ"
 dotnet restore
+dotnet ef database update
 dotnet run
 ```
 
-База данных:
+Учебная SQL-схема ЛР9 (отдельная БД, не для EF Core):
 
 ```bash
 createdb vpn_access
@@ -302,11 +355,10 @@ psql -d vpn_access -f db/seed.sql
 psql -d vpn_access -f db/queries.sql
 ```
 
-Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Swagger и `/health` проверяются отдельно. Клиент пока работает с mock; реальное подключение — в ЛР12. REST API пока не читает PostgreSQL: это ЛР10.
+Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Swagger и `/health` проверяются отдельно. Клиент пока работает с mock; реальное подключение — в ЛР12.
 
 ## Что дальше
 
-- **ЛР10:** EF Core, миграции и подключение сервера к PostgreSQL.
 - **ЛР11:** аутентификация и роли `Employee`, `SecurityAdmin`, `SecurityHead`.
 - **ЛР12:** отключить mock и подключить клиент к реальному API.
 

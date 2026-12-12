@@ -1,6 +1,7 @@
 # .NET
 bin/
 obj/
+.dotnet-tools/
 .nuget-feed/
 .nuget-packages/
 .nuget-cache/
@@ -42,3 +43,4 @@ tmp/
 .pg-portable.zip
 .pgdata/
 .tmp-lab09/
+.tmp-lab10/

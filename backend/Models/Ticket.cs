@@ -14,9 +14,19 @@ public sealed class Ticket
 
     public string Status { get; set; } = "New";
 
+    public long CreatedByUserId { get; set; }
+
     public long? AssigneeUserId { get; set; }
+
+    public string? CancelReason { get; set; }
 
     public DateTimeOffset CreatedAt { get; set; }
 
     public DateTimeOffset UpdatedAt { get; set; }
+
+    public NetworkContour Contour { get; set; } = null!;
+
+    public User CreatedBy { get; set; } = null!;
+
+    public User? Assignee { get; set; }
 }

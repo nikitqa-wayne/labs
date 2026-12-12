@@ -231,6 +231,8 @@
 
 SQL-реализация этих объектов — [`db/schema.sql`](../db/schema.sql) (ЛР9). Имена колонок в PostgreSQL совпадают с таблицей из §1.1: `camelCase` в C#/JSON соответствует `snake_case` в базе.
 
+C#-модель ЛР10 закреплена в [`backend/Data/AppDbContext.cs`](../backend/Data/AppDbContext.cs): те же таблицы, связи и ограничения описаны через EF Core и миграцию `InitialCreate`.
+
 ## 9. Чего в модели сознательно нет
 
 | Чего нет | Где хранится вместо этого | Почему |

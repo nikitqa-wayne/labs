@@ -1,9 +1,19 @@
+using Backend.Data;
 using Backend.Services;
 using Microsoft.AspNetCore.Diagnostics;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.EntityFrameworkCore;
 using Microsoft.OpenApi.Models;
 
 var builder = WebApplication.CreateBuilder(args);
+var connectionString = builder.Configuration.GetConnectionString("Default");
+
+if (string.IsNullOrWhiteSpace(connectionString))
+{
+    throw new InvalidOperationException(
+        "Не задана строка подключения ConnectionStrings:Default. " +
+        "Настройте user-secrets или переменную окружения ConnectionStrings__Default.");
+}
 
 builder.Logging.ClearProviders();
 builder.Logging.AddConsole();
@@ -19,12 +29,15 @@ builder.Services.AddSwaggerGen(options =>
     options.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "VPN Access Requests API",
-        Version = "ЛР8",
-        Description = "Заявки на доступ: создание, чтение, назначение и статус.",
+        Version = "ЛР10",
+        Description = "Заявки на доступ: создание, чтение, назначение и статус. Хранение — PostgreSQL через EF Core.",
     });
 });
 
-builder.Services.AddSingleton<ITicketService, TicketService>();
+builder.Services.AddDbContext<AppDbContext>(options =>
+    options.UseNpgsql(connectionString));
+
+builder.Services.AddScoped<ITicketService, TicketService>();
 
 var app = builder.Build();
 
