@@ -14,7 +14,7 @@
 |------|------------|-------------------|
 | Клиент | Vue 3 + Vite + Vue Router, JavaScript | `5173` |
 | Сервер | ASP.NET Core Web API, .NET 9 | `5000` |
-| База данных | PostgreSQL | `5432` |
+| База данных | PostgreSQL 17 | `5432` |
 
 ## Описание проекта
 
@@ -34,7 +34,8 @@
 | ЛР6 | Vue: клиент API и mock | `getTickets` / `createTicket`, четыре состояния списка, 400/500/нет связи | Готово |
 | ЛР7 | ASP.NET Core: каркас Web API | `backend/`, порт `5000`, Swagger, `/health`, `/info`, DI | Готово |
 | ЛР8 | REST: заявки и валидация | `POST`/`GET`/два `PATCH`, `201`/`400`/`404`/`409`, Postman-коллекция | Готово |
-| ЛР9+ | PostgreSQL, EF Core, вход | Появятся в следующих работах | В плане |
+| ЛР9 | PostgreSQL и SQL | `db/schema.sql`, `seed.sql`, `queries.sql`, индексы, `JOIN` и `GROUP BY` | Готово |
+| ЛР10+ | EF Core, вход, интеграция | Появятся в следующих работах | В плане |
 
 ## Структура репозитория
 
@@ -42,6 +43,10 @@
 .
 |-- README.md
 |-- .gitignore
+|-- db/
+|   |-- schema.sql                 # ЛР9: таблицы, ключи, CHECK, индексы
+|   |-- seed.sql                   # ЛР9: 4 пользователя, 3 контура, 7 заявок
+|   `-- queries.sql                # ЛР9: фильтр, JOIN, GROUP BY, проверка CHECK
 |-- docs/
 |   |-- project-proposal.md        # ЛР1: заявка на тему
 |   |-- lab-01-requirements.md     # ЛР1: ТЗ и три критерия
@@ -55,10 +60,11 @@
 |   |-- lab-06-api.md              # ЛР6: API-модуль, mock, состояния
 |   |-- lab-07-api.md              # ЛР7: каркас ASP.NET Core Web API
 |   |-- lab-08-api.md              # ЛР8: REST заявок и валидация
+|   |-- lab-09-db.md               # ЛР9: схема PostgreSQL и SQL-запросы
 |   |-- api-collection/
 |   |   `-- access-requests.postman_collection.json
 |   `-- reports/
-|       |-- lab-02.md … lab-08.md
+|       |-- lab-02.md … lab-09.md
 |       `-- img/
 |-- frontend/
 |   |-- .env.example               # в Git; .env — локально и не в Git
@@ -150,7 +156,7 @@ dotnet run
 | `http://localhost:5000/health` | `200` и `ok` |
 | `http://localhost:5000/info` | имя приложения, среда, версия, тип хранения |
 
-**Данные заявок пока в памяти, после перезапуска пропадут.** PostgreSQL и EF Core появятся в ЛР9–ЛР10.
+**REST API пока хранит заявки в памяти, после перезапуска они пропадут.** Схема PostgreSQL и учебные данные уже готовы в ЛР9 (`db/`), но сервер к базе ещё не подключён: EF Core — ЛР10.
 
 **`/health` проверяет только доступность процесса (liveness), а не создание заявки.** Успешный `200` на `/health` не доказывает, что `POST /api/access-requests` уже готов; создание проверяется отдельным запросом.
 
@@ -188,6 +194,36 @@ dotnet run
 
 Импортировать в Postman; переменная `baseUrl = http://localhost:5000`. После создания коллекция сохраняет `ticketId`.
 
+## База данных (ЛР9)
+
+SQL-схема лежит в `db/` и не зависит от backend: её можно выполнить в `psql` или pgAdmin.
+
+| Файл | Что делает |
+|------|------------|
+| `db/schema.sql` | Создаёт `users`, `network_contours`, `access_requests`, ключи, `CHECK` и индексы |
+| `db/seed.sql` | Заполняет 4 пользователя, 3 контура и 7 заявок во всех четырёх статусах |
+| `db/queries.sql` | Фильтр, сортировка, `JOIN`, `GROUP BY` и проверка `CHECK` |
+
+```bash
+createdb vpn_access
+psql -d vpn_access -f db/schema.sql
+psql -d vpn_access -f db/seed.sql
+psql -d vpn_access -f db/queries.sql
+```
+
+Схему и seed можно запускать повторно: `schema.sql` пересоздаёт только три таблицы проекта, `seed.sql` очищает их через `TRUNCATE` и заполняет заново.
+
+| Правило | Где закреплено |
+|---------|----------------|
+| Только четыре статуса | `CHECK (status IN ('New', 'InProgress', 'Closed', 'Cancelled'))` |
+| Отмена требует причину | `CHECK` на `cancel_reason` длиной 5–300 |
+| Новая заявка может быть без исполнителя | `assignee_user_id` допускает `NULL` |
+| Название контура не дублируется | В заявке только `contour_id`, название — в `network_contours.name` |
+| Быстрый фильтр по статусу | `ix_access_requests_status` |
+| Быстрый `JOIN` по контуру | `ix_access_requests_contour` |
+
+Проверено на PostgreSQL 17.6: после перезапуска сервера в таблице остаются 7 заявок. Пароль PostgreSQL задаётся при установке и в репозиторий не попадает; в seed лежат только учебные заглушки вместо настоящих хешей.
+
 ## Слои backend
 
 | Папка | Назначение |
@@ -196,7 +232,7 @@ dotnet run
 | `Dtos/` | входные и выходные DTO API |
 | `Services/` | правила процесса и список в памяти |
 | `Models/` | модель `Ticket` |
-| `Data/` | место для доступа к данным в ЛР9–ЛР10 |
+| `Data/` | место для EF Core в ЛР10; SQL-схема пока в `db/` |
 
 `ITicketService` зарегистрирован в `Program.cs` через `AddSingleton`. Контроллер получает его через конструктор, а не создаёт через `new`. DTO не содержат `id`, `requestNumber` и `status` при создании — их задаёт сервер.
 
@@ -222,6 +258,7 @@ dotnet run
 | ЛР6 | [lab-06-api.md](docs/lab-06-api.md), [отчёт](docs/reports/lab-06.md) | API-модуль, mock, четыре состояния, 400/500/нет связи |
 | ЛР7 | [lab-07-api.md](docs/lab-07-api.md), [отчёт](docs/reports/lab-07.md) | ASP.NET Core, порт 5000, Swagger, `/health`, `/info`, DI |
 | ЛР8 | [lab-08-api.md](docs/lab-08-api.md), [отчёт](docs/reports/lab-08.md), [Postman-коллекция](docs/api-collection/access-requests.postman_collection.json) | REST заявок, валидация, 201/400/404/409, безопасный 500 |
+| ЛР9 | [lab-09-db.md](docs/lab-09-db.md), [отчёт](docs/reports/lab-09.md) | PostgreSQL, три таблицы, ключи, CHECK, индексы, seed, JOIN и GROUP BY |
 
 ## Как читать проект
 
@@ -235,6 +272,7 @@ dotnet run
 8. [lab-06-api.md](docs/lab-06-api.md) — API-модуль, mock и состояния интерфейса.
 9. [lab-07-api.md](docs/lab-07-api.md) — каркас сервера, Swagger и DI.
 10. [lab-08-api.md](docs/lab-08-api.md) — REST заявок и валидация.
+11. [lab-09-db.md](docs/lab-09-db.md) — SQL-схема, индексы и обязательные запросы.
 
 ## Воспроизводимый запуск
 
@@ -255,12 +293,20 @@ dotnet restore
 dotnet run
 ```
 
-Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Swagger и `/health` проверяются отдельно. Клиент пока работает с mock; реальное подключение — в ЛР12.
+База данных:
+
+```bash
+createdb vpn_access
+psql -d vpn_access -f db/schema.sql
+psql -d vpn_access -f db/seed.sql
+psql -d vpn_access -f db/queries.sql
+```
+
+Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Swagger и `/health` проверяются отдельно. Клиент пока работает с mock; реальное подключение — в ЛР12. REST API пока не читает PostgreSQL: это ЛР10.
 
 ## Что дальше
 
-- **ЛР9:** PostgreSQL и SQL.
-- **ЛР10:** EF Core, миграции и постоянное хранение заявок.
+- **ЛР10:** EF Core, миграции и подключение сервера к PostgreSQL.
 - **ЛР11:** аутентификация и роли `Employee`, `SecurityAdmin`, `SecurityHead`.
 - **ЛР12:** отключить mock и подключить клиент к реальному API.
 

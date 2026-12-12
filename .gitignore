@@ -36,3 +36,9 @@ desktop.ini
 *.log
 logs/
 tmp/
+
+# Локальный PostgreSQL и вспомогательные файлы проверки
+.pg-portable/
+.pg-portable.zip
+.pgdata/
+.tmp-lab09/
