@@ -37,7 +37,7 @@ const seed = [
   },
 ]
 
-export async function mockGetTickets({ force500 = false, empty = false } = {}) {
+export async function mockGetTickets({ force500 = false, empty = false, xss = false } = {}) {
   await delay(500)
 
   if (force500) {
@@ -52,7 +52,21 @@ export async function mockGetTickets({ force500 = false, empty = false } = {}) {
     return { ok: true, status: 200, data: [] }
   }
 
-  return { ok: true, status: 200, data: seed.map((item) => ({ ...item })) }
+  const items = seed.map((item) => ({ ...item }))
+
+  if (xss) {
+    items.push({
+      id: 99,
+      requestNumber: 'VPN-2026-099',
+      purpose: 'Проверка безопасного вывода описания',
+      justification:
+        '<script>alert(1)</script> Это обоснование должно отображаться как текст, а не выполняться.',
+      contourId: 1,
+      status: 'New',
+    })
+  }
+
+  return { ok: true, status: 200, data: items }
 }
 
 export async function mockCreateTicket(body, { force500 = false } = {}) {

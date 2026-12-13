@@ -1,3 +1,4 @@
+import { getToken } from './auth.js'
 import { mockCreateTicket, mockGetTickets } from './mockTickets.js'
 
 const baseUrl = import.meta.env.VITE_API_BASE_URL || 'http://localhost:5000'
@@ -11,7 +12,13 @@ function getMockOptions() {
   return {
     force500: params.get('force500') === '1',
     empty: params.get('empty') === '1',
+    xss: params.get('xss') === '1',
   }
+}
+
+function authHeaders() {
+  const token = getToken()
+  return token ? { Authorization: `Bearer ${token}` } : {}
 }
 
 function toApiError(result) {
@@ -53,7 +60,9 @@ export async function getTickets() {
     return unwrapMock(await mockGetTickets(getMockOptions()))
   }
 
-  const response = await fetch(`${baseUrl}/api/access-requests`)
+  const response = await fetch(`${baseUrl}/api/access-requests`, {
+    headers: authHeaders(),
+  })
   return readResponse(response)
 }
 
@@ -66,6 +75,7 @@ export async function createTicket(body) {
     method: 'POST',
     headers: {
       'Content-Type': 'application/json',
+      ...authHeaders(),
     },
     body: JSON.stringify(body),
   })
@@ -76,6 +86,14 @@ export async function createTicket(body) {
 export function getApiErrorMessage(error) {
   if (error?.status === 400) {
     return 'Проверьте поля: сервер отклонил данные.'
+  }
+
+  if (error?.status === 401) {
+    return 'Нужно войти в систему.'
+  }
+
+  if (error?.status === 403) {
+    return 'Недостаточно прав для этого действия.'
   }
 
   if (error?.status === 500) {

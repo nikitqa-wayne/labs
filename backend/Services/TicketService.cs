@@ -7,8 +7,6 @@ namespace Backend.Services;
 
 public sealed class TicketService : ITicketService
 {
-    private const long TemporaryAuthorUserId = 1;
-
     private static readonly HashSet<string> AllowedStatuses = new(StringComparer.Ordinal)
     {
         "New",
@@ -26,13 +24,19 @@ public sealed class TicketService : ITicketService
 
     public string GetStorageDescription()
     {
-        return "PostgreSQL via EF Core (ЛР10)";
+        return "PostgreSQL via EF Core + JWT (ЛР11)";
     }
 
-    public IReadOnlyList<Ticket> GetAll()
+    public IReadOnlyList<Ticket> GetAll(long currentUserId, bool canViewAll)
     {
-        return _db.AccessRequests
-            .AsNoTracking()
+        var query = _db.AccessRequests.AsNoTracking();
+
+        if (!canViewAll)
+        {
+            query = query.Where(ticket => ticket.CreatedByUserId == currentUserId);
+        }
+
+        return query
             .OrderBy(ticket => ticket.Id)
             .ToList();
     }
@@ -44,7 +48,11 @@ public sealed class TicketService : ITicketService
             .FirstOrDefault(ticket => ticket.Id == id);
     }
 
-    public TicketOperationResult Create(string purpose, long contourId, string justification)
+    public TicketOperationResult Create(
+        string purpose,
+        long contourId,
+        string justification,
+        long createdByUserId)
     {
         purpose = purpose?.Trim() ?? string.Empty;
         justification = justification?.Trim() ?? string.Empty;
@@ -87,7 +95,7 @@ public sealed class TicketService : ITicketService
             ContourId = contourId,
             Justification = justification,
             Status = "New",
-            CreatedByUserId = TemporaryAuthorUserId,
+            CreatedByUserId = createdByUserId,
             AssigneeUserId = null,
             CancelReason = null,
             CreatedAt = now,
@@ -148,7 +156,7 @@ public sealed class TicketService : ITicketService
         return new TicketOperationResult(TicketOperationStatus.Success, ticket);
     }
 
-    public TicketOperationResult ChangeStatus(long id, string status, long? currentUserId)
+    public TicketOperationResult ChangeStatus(long id, string status, long currentUserId)
     {
         status = status?.Trim() ?? string.Empty;
 
@@ -208,12 +216,10 @@ public sealed class TicketService : ITicketService
                 Error: "Сначала назначьте исполнителя.");
         }
 
-        if (requiresAssignee &&
-            currentUserId.HasValue &&
-            ticket.AssigneeUserId != currentUserId)
+        if (requiresAssignee && ticket.AssigneeUserId != currentUserId)
         {
             return new TicketOperationResult(
-                TicketOperationStatus.Conflict,
+                TicketOperationStatus.Forbidden,
                 Error: "Менять статус может только назначенный исполнитель.");
         }
 

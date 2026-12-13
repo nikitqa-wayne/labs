@@ -1,5 +1,10 @@
 {
   "ConnectionStrings": {
     "Default": "Host=localhost;Port=5432;Database=vpn_access;Username=postgres"
+  },
+  "Jwt": {
+    "Issuer": "VPN Access Requests API",
+    "Audience": "VPN Access Requests Client",
+    "ExpiresMinutes": 60
   }
 }

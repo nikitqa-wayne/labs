@@ -7,6 +7,7 @@ public enum TicketOperationStatus
     Success,
     NotFound,
     Conflict,
+    Forbidden,
     ValidationError,
 }
 

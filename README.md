@@ -15,6 +15,7 @@
 | Клиент | Vue 3 + Vite + Vue Router, JavaScript | `5173` |
 | Сервер | ASP.NET Core Web API, .NET 9 | `5000` |
 | ORM | EF Core 9 + Npgsql 9.0.4 | — |
+| Вход | JWT Bearer + ASP.NET Identity `PasswordHasher` | — |
 | База данных | PostgreSQL 17 | `5432` |
 
 ## Описание проекта
@@ -37,7 +38,8 @@
 | ЛР8 | REST: заявки и валидация | `POST`/`GET`/два `PATCH`, `201`/`400`/`404`/`409`, Postman-коллекция | Готово |
 | ЛР9 | PostgreSQL и SQL | `db/schema.sql`, `seed.sql`, `queries.sql`, индексы, `JOIN` и `GROUP BY` | Готово |
 | ЛР10 | EF Core: сервер пишет в базу | `AppDbContext`, миграция `InitialCreate`, PostgreSQL, рестарт-тест | Готово |
-| ЛР11+ | Вход и интеграция клиента | Появятся в следующих работах | В плане |
+| ЛР11 | Вход и права | JWT, `PasswordHasher`, 401/403, матрица ролей, XSS-проверка | Готово |
+| ЛР12 | Интеграция клиента с API | Отключить mock, подключить реальные запросы | В плане |
 
 ## Структура репозитория
 
@@ -64,10 +66,12 @@
 |   |-- lab-08-api.md              # ЛР8: REST заявок и валидация
 |   |-- lab-09-db.md               # ЛР9: схема PostgreSQL и SQL-запросы
 |   |-- lab-10-ef.md               # ЛР10: EF Core и миграции
+|   |-- lab-11-auth.md             # ЛР11: JWT, роли, пароли
+|   |-- role-matrix.md             # ЛР11: роль × действие
 |   |-- api-collection/
 |   |   `-- access-requests.postman_collection.json
 |   `-- reports/
-|       |-- lab-02.md … lab-10.md
+|       |-- lab-02.md … lab-11.md
 |       `-- img/
 |-- frontend/
 |   |-- .env.example               # в Git; .env — локально и не в Git
@@ -82,7 +86,9 @@
 |       |-- App.vue
 |       |-- router.js
 |       |-- ticketsStore.js
+|       |-- authStore.js
 |       |-- api/
+|       |   |-- auth.js
 |       |   |-- tickets.js
 |       |   `-- mockTickets.js
 |       |-- assets/
@@ -95,22 +101,28 @@
 |           |-- TicketNew.vue
 |           `-- Login.vue
 `-- backend/
-    |-- backend.csproj              # EF Core, Npgsql, UserSecretsId
-    |-- Program.cs                  # DbContext, Npgsql, scoped-сервис
+    |-- backend.csproj              # EF Core, Npgsql, JWT, UserSecretsId
+    |-- Program.cs                  # DbContext, JWT, CORS, scoped-сервисы
     |-- appsettings.json
     |-- appsettings.Development.json
     |-- appsettings.Development.json.example  # пример без пароля
     |-- backend.http
     |-- Properties/
     |   `-- launchSettings.json     # HTTP-порт 5000
+    |-- Auth/
+    |   |-- AuthService.cs
+    |   `-- JwtOptions.cs
     |-- Controllers/
+    |   |-- AuthController.cs       # POST /api/auth/login, GET /api/auth/me
     |   |-- InfoController.cs
     |   `-- TicketsController.cs
     |-- Dtos/
     |   |-- CreateAccessRequestRequest.cs
     |   |-- AssignAccessRequestRequest.cs
     |   |-- ChangeStatusRequest.cs
-    |   `-- AccessRequestResponse.cs
+    |   |-- AccessRequestResponse.cs
+    |   |-- LoginRequest.cs
+    |   `-- AuthResponse.cs
     |-- Services/
     |   |-- ITicketService.cs
     |   |-- TicketService.cs        # работа через AppDbContext
@@ -122,6 +134,8 @@
     |-- Migrations/
     |   |-- 20261212092915_InitialCreate.cs
     |   |-- 20261212092915_InitialCreate.Designer.cs
+    |   |-- 20261212100549_AddPasswordHashes.cs
+    |   |-- 20261212100549_AddPasswordHashes.Designer.cs
     |   `-- AppDbContextModelSnapshot.cs
     `-- Data/
         `-- AppDbContext.cs
@@ -157,12 +171,13 @@ createdb vpn_access_ef
 cd backend
 dotnet tool install --global dotnet-ef --version 9.0.4
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=vpn_access_ef;Username=postgres;Password=ВАШ_ПАРОЛЬ"
+dotnet user-secrets set "Jwt:Key" "CHANGE_ME_TO_RANDOM_SECRET_32_PLUS_CHARACTERS"
 dotnet restore
 dotnet ef database update
 dotnet run
 ```
 
-Строка подключения хранится в user-secrets и не попадает в Git. В `backend/appsettings.Development.json.example` есть пример без пароля.
+Строка подключения и `Jwt:Key` хранятся в user-secrets и не попадают в Git. В `backend/appsettings.Development.json.example` есть пример без пароля и без ключа подписи.
 
 Сервер слушает `http://localhost:5000`.
 
@@ -172,14 +187,16 @@ dotnet run
 | `http://localhost:5000/health` | `200` и `ok` |
 | `http://localhost:5000/info` | имя приложения, среда, версия, тип хранения |
 
-**REST API читает и пишет PostgreSQL через EF Core.** После перезапуска сервера заявки остаются в базе. Миграция `backend/Migrations/20261212092915_InitialCreate.cs` создаёт таблицы; `database update` повторно ничего не меняет.
+**REST API читает и пишет PostgreSQL через EF Core.** После перезапуска сервера заявки остаются в базе. Миграция `InitialCreate` создаёт таблицы, `AddPasswordHashes` записывает хеши учебных паролей; `database update` повторно ничего не меняет.
 
 **`/health` проверяет только доступность процесса (liveness), а не создание заявки.** Успешный `200` на `/health` не доказывает, что `POST /api/access-requests` уже готов; создание проверяется отдельным запросом.
 
-## API заявок (ЛР8–ЛР10)
+## API заявок и вход (ЛР8–ЛР11)
 
 | Метод и путь | Успех | Назначение |
 |--------------|-------|------------|
+| `POST /api/auth/login` | `200` | Логин и пароль → JWT |
+| `GET /api/auth/me` | `200` | Текущий пользователь по токену |
 | `POST /api/access-requests` | `201` | Создать заявку |
 | `GET /api/access-requests` | `200` | Список; пустой — `200 []` |
 | `GET /api/access-requests/{id}` | `200` | Одна заявка |
@@ -190,9 +207,11 @@ dotnet run
 
 | Код | Когда |
 |-----|-------|
-| `200` | Чтение, назначение, смена статуса |
+| `200` | Чтение, назначение, смена статуса, вход |
 | `201` | Создание; в ответе `id`, `requestNumber`, `status: New` |
 | `400` | Ошибка полей или неизвестный статус |
+| `401` | Нет JWT, токен испорчен или истёк |
+| `403` | Роль или владелец заявки не подходят |
 | `404` | Нет заявки с таким `id` |
 | `409` | Действие противоречит состоянию процесса |
 | `405` | Например, `DELETE` |
@@ -200,17 +219,21 @@ dotnet run
 
 Правила процесса: `New → InProgress` требует исполнителя; `InProgress → Closed` — только назначенный; отменить новую можно без исполнителя; `InProgress → Cancelled` — только назначенный. Повторная установка того же статуса и переходы из `Closed`/`Cancelled` — `409`.
 
-Текущий пользователь пока передаётся заголовком `X-User-Id`. Если заголовок указан и не совпадает с `assigneeUserId`, смена статуса даёт `409`. Без заголовка проверка личности откладывается до ЛР11.
+Все маршруты `/api/access-requests` требуют `Authorization: Bearer <token>`. Создавать заявку может только `Employee`; назначать исполнителя и менять статус — только `SecurityAdmin`; менять статус можно только у заявки, назначенной на себя. `Employee` видит только свои заявки, `SecurityAdmin` и `SecurityHead` — все.
 
-Автор новой заявки пока фиксирован: `created_by_user_id = 1`. Причина отмены, если клиент её не передал, заполняется сервером, чтобы `CHECK` ЛР9 не давал `500`. Оба правила временные и относятся к ЛР10.
+Учебные учётки: `i.petrov / Employee2026!` (сотрудник) и `a.smirnova / Security2026!` (администратор ИБ). Дополнительно: `d.orlov / Security2026!` — второй администратор для проверки `403`, `e.volkova / Head2026!` — начальник отдела. Пароли в PostgreSQL хранятся как хеши `PasswordHasher<User>`.
+
+Причина отмены, если клиент её не передал, заполняется сервером, чтобы `CHECK` ЛР9 не давал `500`.
 
 Для проверки безопасного `500` в Development можно отправить `X-Test-Crash: 1` при создании: сервер пишет одну строку в лог, клиент получает ProblemDetails без stack trace. В обычных запросах заголовок не используется.
 
 ### Коллекция запросов
 
-`docs/api-collection/access-requests.postman_collection.json` — 8 запросов: создание `201`, статус без исполнителя `409`, назначение и два перехода, короткая цель `400`, несуществующий `id` `404`, список `200`.
+`docs/api-collection/access-requests.postman_collection.json` — 8 запросов ЛР8: создание `201`, статус без исполнителя `409`, назначение и два перехода, короткая цель `400`, несуществующий `id` `404`, список `200`.
 
 Импортировать в Postman; переменная `baseUrl = http://localhost:5000`. После создания коллекция сохраняет `ticketId`.
+
+После ЛР11 защищённые запросы требуют JWT: сначала выполните `POST /api/auth/login`, затем добавьте заголовок `Authorization: Bearer <token>`. Без него API вернёт `401`.
 
 ## База данных (ЛР9)
 
@@ -268,20 +291,47 @@ dotnet ef database update
 
 Проверенный рестарт-тест: заявка `id = 2` (`VPN-2026-002`, статус `New`, исполнитель `5`) создана через API, API остановлен и запущен снова, `GET /api/access-requests/2` вернул те же поля. Повторный `database update` вывел `No migrations were applied`.
 
-Пока нет авторизации ЛР11, автор новой заявки — пользователь `id = 1`. Причина отмены, если клиент её не передал, заполняется сервером, чтобы `CHECK` ЛР9 не давал `500`.
+Автор новой заявки — текущий `Employee` из JWT. Причина отмены, если клиент её не передал, заполняется сервером, чтобы `CHECK` ЛР9 не давал `500`.
+
+## Вход и права (ЛР11)
+
+Выбран **JWT в заголовке `Authorization: Bearer`**. Пароли хешируются `PasswordHasher<User>` из ASP.NET Identity; в БД лежит hash длиной 84 символа, не учебный пароль.
+
+| Логин | Роль | Пароль |
+|-------|------|--------|
+| `i.petrov` | `Employee` | `Employee2026!` |
+| `a.smirnova` | `SecurityAdmin` | `Security2026!` |
+| `d.orlov` | `SecurityAdmin` | `Security2026!` — второй админ для проверки чужой заявки |
+| `e.volkova` | `SecurityHead` | `Head2026!` |
+
+```text
+POST /api/auth/login  → 200, token + user
+GET  /api/auth/me     → 200, текущий пользователь
+POST /api/access-requests без токена → 401
+POST с ролью SecurityAdmin           → 403
+PATCH .../status чужой заявки        → 403
+PATCH .../status назначенной заявки  → 200
+```
+
+`Employee` создаёт заявки и видит только свои; `SecurityAdmin` назначает исполнителя и меняет статус только назначенных на себя; `SecurityHead` смотрит все заявки, но не меняет. Подробная матрица — [docs/role-matrix.md](docs/role-matrix.md).
+
+JWT-ключ `Jwt:Key` и строка подключения хранятся в user-secrets или env и не попадают в Git. Миграция `AddPasswordHashes` заменяет учебные заглушки на настоящие хеши.
+
+Vue выводит обоснование через `{{ item.justification }}`, без `v-html`; строка `<script>alert(1)</script>` остаётся текстом. Демо-режим `/?xss=1` показывает это на экране.
 
 ## Слои backend
 
 | Папка | Назначение |
 |-------|------------|
-| `Controllers/` | HTTP-контроллеры: `/info`, `/api/access-requests` |
-| `Dtos/` | входные и выходные DTO API |
+| `Auth/` | `AuthService` и настройки JWT |
+| `Controllers/` | `/api/auth`, `/info`, `/api/access-requests` |
+| `Dtos/` | входные и выходные DTO API, `LoginRequest`, `AuthResponse` |
 | `Services/` | правила процесса и запись через `AppDbContext` |
 | `Models/` | `Ticket`, `User`, `NetworkContour` |
 | `Data/` | `AppDbContext` и настройка таблиц |
-| `Migrations/` | `InitialCreate` и снимок модели |
+| `Migrations/` | `InitialCreate`, `AddPasswordHashes` и снимок модели |
 
-`ITicketService` зарегистрирован в `Program.cs` через `AddScoped`, потому что `AppDbContext` живёт в пределах HTTP-запроса. Контроллер получает сервис через конструктор, а не создаёт через `new`. DTO не содержат `id`, `requestNumber` и `status` при создании — их задаёт сервер.
+`ITicketService` и `AuthService` зарегистрированы в `Program.cs` как scoped-сервисы, потому что `AppDbContext` живёт в пределах HTTP-запроса. Контроллер получает сервис через конструктор, а не создаёт через `new`. DTO не содержат `id`, `requestNumber` и `status` при создании — их задаёт сервер.
 
 ## Маршруты клиента
 
@@ -291,7 +341,7 @@ dotnet ef database update
 | `http://localhost:5173/new` | `pages/TicketNew.vue` | Форма создания с проверкой и отправкой |
 | `http://localhost:5173/login` | `pages/Login.vue` | Логин, пароль и кнопка входа |
 
-Клиент пока работает с mock; отключение mock и подключение к реальному API — ЛР12.
+Экран входа работает с реальным `POST /api/auth/login` и сохраняет JWT. Список и создание по умолчанию ещё используют mock; с `?real=1` они идут в API с токеном. Полное отключение mock — ЛР12.
 
 ## Документы по лабораторным
 
@@ -307,6 +357,7 @@ dotnet ef database update
 | ЛР8 | [lab-08-api.md](docs/lab-08-api.md), [отчёт](docs/reports/lab-08.md), [Postman-коллекция](docs/api-collection/access-requests.postman_collection.json) | REST заявок, валидация, 201/400/404/409, безопасный 500 |
 | ЛР9 | [lab-09-db.md](docs/lab-09-db.md), [отчёт](docs/reports/lab-09.md) | PostgreSQL, три таблицы, ключи, CHECK, индексы, seed, JOIN и GROUP BY |
 | ЛР10 | [lab-10-ef.md](docs/lab-10-ef.md), [отчёт](docs/reports/lab-10.md) | EF Core, `AppDbContext`, миграция, PostgreSQL, рестарт-тест |
+| ЛР11 | [lab-11-auth.md](docs/lab-11-auth.md), [role-matrix.md](docs/role-matrix.md), [отчёт](docs/reports/lab-11.md) | JWT, `PasswordHasher`, 401/403, роли, XSS |
 
 ## Как читать проект
 
@@ -322,6 +373,7 @@ dotnet ef database update
 10. [lab-08-api.md](docs/lab-08-api.md) — REST заявок и валидация.
 11. [lab-09-db.md](docs/lab-09-db.md) — SQL-схема, индексы и обязательные запросы.
 12. [lab-10-ef.md](docs/lab-10-ef.md) — EF Core, миграции и хранение заявок в PostgreSQL.
+13. [lab-11-auth.md](docs/lab-11-auth.md) и [role-matrix.md](docs/role-matrix.md) — вход, JWT и права ролей.
 
 ## Воспроизводимый запуск
 
@@ -334,13 +386,14 @@ npm install
 npm run dev
 ```
 
-Сервер (ЛР10):
+Сервер (ЛР10–ЛР11):
 
 ```bash
 createdb vpn_access_ef
 cd backend
 dotnet tool install --global dotnet-ef --version 9.0.4
 dotnet user-secrets set "ConnectionStrings:Default" "Host=localhost;Port=5432;Database=vpn_access_ef;Username=postgres;Password=ВАШ_ПАРОЛЬ"
+dotnet user-secrets set "Jwt:Key" "CHANGE_ME_TO_RANDOM_SECRET_32_PLUS_CHARACTERS"
 dotnet restore
 dotnet ef database update
 dotnet run
@@ -355,11 +408,10 @@ psql -d vpn_access -f db/seed.sql
 psql -d vpn_access -f db/queries.sql
 ```
 
-Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Swagger и `/health` проверяются отдельно. Клиент пока работает с mock; реальное подключение — в ЛР12.
+Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Вход уже работает с API; список и создание по умолчанию используют mock, с `?real=1` — реальный API с JWT. Полное отключение mock — в ЛР12.
 
 ## Что дальше
 
-- **ЛР11:** аутентификация и роли `Employee`, `SecurityAdmin`, `SecurityHead`.
 - **ЛР12:** отключить mock и подключить клиент к реальному API.
 
 Имена полей и путей из ЛР2 не меняются: по ним уже написаны документы, клиент и сервер.

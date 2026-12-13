@@ -1,5 +1,26 @@
 <script setup>
-import { RouterLink } from 'vue-router'
+import { computed } from 'vue'
+import { RouterLink, useRouter } from 'vue-router'
+import { logout, session } from '../authStore.js'
+
+const router = useRouter()
+
+const roleLabels = {
+  Employee: 'Сотрудник',
+  SecurityAdmin: 'Администратор ИБ',
+  SecurityHead: 'Начальник отдела ИБ',
+}
+
+const isAuthenticated = computed(() => Boolean(session.value?.token))
+const canCreate = computed(() => session.value?.user?.role === 'Employee')
+const roleLabel = computed(
+  () => roleLabels[session.value?.user?.role] || session.value?.user?.role,
+)
+
+function onLogout() {
+  logout()
+  router.push('/login')
+}
 </script>
 
 <template>
@@ -16,13 +37,33 @@ import { RouterLink } from 'vue-router'
       <RouterLink to="/" class="nav-link" exact-active-class="is-active">
         Список
       </RouterLink>
-      <RouterLink to="/new" class="nav-link" exact-active-class="is-active">
+      <RouterLink
+        v-if="canCreate"
+        to="/new"
+        class="nav-link"
+        exact-active-class="is-active"
+      >
         Создать
       </RouterLink>
-      <RouterLink to="/login" class="nav-link" exact-active-class="is-active">
+      <RouterLink
+        v-if="!isAuthenticated"
+        to="/login"
+        class="nav-link"
+        exact-active-class="is-active"
+      >
         Вход
       </RouterLink>
     </nav>
+
+    <div v-if="isAuthenticated" class="auth-box">
+      <span class="user-chip">
+        <strong>{{ session.user.fullName }}</strong>
+        <span>{{ roleLabel }}</span>
+      </span>
+      <button class="logout-button" type="button" @click="onLogout">
+        Выйти
+      </button>
+    </div>
   </header>
 </template>
 
@@ -101,6 +142,53 @@ import { RouterLink } from 'vue-router'
   box-shadow: 0 1px 4px rgba(15, 27, 45, 0.12);
 }
 
+.auth-box {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.user-chip {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px 10px;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.25;
+  background: var(--surface-soft);
+  border: 1px solid var(--border);
+  border-radius: 9px;
+}
+
+.user-chip strong {
+  max-width: 180px;
+  overflow: hidden;
+  font-size: 12px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.user-chip span {
+  color: var(--muted);
+  font-size: 11px;
+}
+
+.logout-button {
+  padding: 8px 10px;
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 700;
+  background: #fff;
+  border: 1px solid var(--border-strong);
+  border-radius: 8px;
+}
+
+.logout-button:hover {
+  color: var(--accent);
+  border-color: var(--accent);
+}
+
 @media (max-width: 760px) {
   .app-header {
     flex-direction: column;
@@ -116,6 +204,10 @@ import { RouterLink } from 'vue-router'
     flex: 1;
     padding: 9px 8px;
     text-align: center;
+  }
+
+  .auth-box {
+    justify-content: space-between;
   }
 }
 </style>

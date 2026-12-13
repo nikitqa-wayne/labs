@@ -1,12 +1,14 @@
 <script setup>
-import { onMounted, ref } from 'vue'
+import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import TicketTable from '../components/TicketTable.vue'
 import { getTickets, getApiErrorMessage } from '../api/tickets.js'
+import { session } from '../authStore.js'
 import { items, setItems } from '../ticketsStore.js'
 
 const screen = ref('loading')
 const errorText = ref('')
+const canCreate = computed(() => session.value?.user?.role === 'Employee')
 
 async function loadTickets() {
   screen.value = 'loading'
@@ -32,11 +34,16 @@ onMounted(loadTickets)
         <p class="eyebrow">Реестр заявок</p>
         <h1>Список заявок</h1>
         <p class="lead">
-          Список приходит из API-модуля. Пока сервер не готов, используется mock
-          с той же структурой ответа.
+          Список приходит из API-модуля. В демо-режиме работает mock; с
+          <code>?real=1</code> запрос уходит в ASP.NET Core с JWT.
         </p>
       </div>
-      <RouterLink to="/new" class="btn btn-primary">+ Новая заявка</RouterLink>
+      <RouterLink v-if="canCreate" to="/new" class="btn btn-primary">
+        + Новая заявка
+      </RouterLink>
+      <RouterLink v-else to="/login" class="btn btn-primary">
+        Войти
+      </RouterLink>
     </div>
 
     <section class="panel" aria-labelledby="requests-title">
@@ -58,7 +65,12 @@ onMounted(loadTickets)
         <p class="state-note">
           Создайте первую заявку — она появится в этом списке.
         </p>
-        <RouterLink to="/new" class="btn btn-primary">Создать заявку</RouterLink>
+        <RouterLink v-if="canCreate" to="/new" class="btn btn-primary">
+          Создать заявку
+        </RouterLink>
+        <RouterLink v-else to="/login" class="btn btn-primary">
+          Войти
+        </RouterLink>
       </div>
 
       <div v-else-if="screen === 'error'" class="state state-error" role="alert">
@@ -74,9 +86,9 @@ onMounted(loadTickets)
 
     <p class="note">
       Список загружается через <code>getTickets()</code> из
-      <code>src/api/tickets.js</code>. Пока <code>USE_MOCK = true</code>, ответ
-      формирует <code>mockTickets.js</code>; после ЛР12 тот же экран будет
-      работать с настоящим API.
+      <code>src/api/tickets.js</code>. Без <code>?real=1</code> ответ формирует
+      <code>mockTickets.js</code>; с <code>?real=1</code> запрос идёт в ASP.NET
+      Core с JWT. После ЛР12 mock будет отключён.
     </p>
   </main>
 </template>

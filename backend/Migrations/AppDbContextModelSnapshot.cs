@@ -267,7 +267,7 @@ namespace backend.Migrations
                             FullName = "Петров Иван Сергеевич",
                             IsActive = true,
                             Login = "i.petrov",
-                            PasswordHash = "$2b$12$DEMO_HASH_EMPLOYEE_000000000000000000000000000000000000",
+                            PasswordHash = "AQAAAAIAAYagAAAAEDiCTxfEYrCAHRvd/pK6G0ABmRF1fuORfborDFscb3ohof/gp+4CFHstz7Xecd5e7Q==",
                             Role = "Employee"
                         },
                         new
@@ -277,7 +277,7 @@ namespace backend.Migrations
                             FullName = "Смирнова Анна Павловна",
                             IsActive = true,
                             Login = "a.smirnova",
-                            PasswordHash = "$2b$12$DEMO_HASH_ADMIN_ONE_00000000000000000000000000000000000",
+                            PasswordHash = "AQAAAAIAAYagAAAAEJbRcl8w4FMY+xvsBjpsVgp8SamvpXVbfO7iGG3UjQ8AmmT+GFyicKKMQ3dmniNDVw==",
                             Role = "SecurityAdmin"
                         },
                         new
@@ -287,7 +287,7 @@ namespace backend.Migrations
                             FullName = "Орлов Дмитрий Викторович",
                             IsActive = true,
                             Login = "d.orlov",
-                            PasswordHash = "$2b$12$DEMO_HASH_ADMIN_TWO_00000000000000000000000000000000000",
+                            PasswordHash = "AQAAAAIAAYagAAAAENHdJMkkhp3pJNiHrHQFPKMshvDD9c4Y5FjoFrNTQcniBnFNN74grkzKPdwdALJfGA==",
                             Role = "SecurityAdmin"
                         },
                         new
@@ -297,7 +297,7 @@ namespace backend.Migrations
                             FullName = "Волкова Елена Михайловна",
                             IsActive = true,
                             Login = "e.volkova",
-                            PasswordHash = "$2b$12$DEMO_HASH_HEAD_0000000000000000000000000000000000000000",
+                            PasswordHash = "AQAAAAIAAYagAAAAEFcPCMAZlkMkfSS6L7WYtfGF1/5seVaC+LHqpcAx57fVybJnAY75xluo+Nm0adIvdQ==",
                             Role = "SecurityHead"
                         },
                         new
@@ -307,7 +307,7 @@ namespace backend.Migrations
                             FullName = "Козлов Максим Андреевич",
                             IsActive = true,
                             Login = "m.kozlov",
-                            PasswordHash = "$2b$12$DEMO_HASH_ADMIN_THREE_0000000000000000000000000000000000",
+                            PasswordHash = "AQAAAAIAAYagAAAAEJrBDQTOp+Xhw3z+gS9CbUxqF/+J9eQTgN2RZCzWsflT/+kx4Vh/ioxu+8cGEWGDyg==",
                             Role = "SecurityAdmin"
                         },
                         new
@@ -317,7 +317,7 @@ namespace backend.Migrations
                             FullName = "Иванова Светлана Олеговна",
                             IsActive = true,
                             Login = "s.ivanova",
-                            PasswordHash = "$2b$12$DEMO_HASH_EMPLOYEE_TWO_0000000000000000000000000000000000",
+                            PasswordHash = "AQAAAAIAAYagAAAAEE91WIhm+vjMC4dH9JdZc+L4NAAYglvpdsG7z+BDgg+QBlN4Lk8Rwr8fAaS7jigPlQ==",
                             Role = "Employee"
                         });
                 });

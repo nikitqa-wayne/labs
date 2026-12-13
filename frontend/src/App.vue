@@ -10,8 +10,8 @@ import AppHeader from './components/AppHeader.vue'
     <RouterView />
 
     <footer class="app-footer">
-      <span>ЛР6 · Vue 3 + Vue Router</span>
-      <span>Клиент работает без сервера</span>
+      <span>ЛР11 · вход и права</span>
+      <span>JWT + PostgreSQL</span>
     </footer>
   </div>
 </template>

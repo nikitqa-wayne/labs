@@ -21,17 +21,19 @@ const statusLabels = {
         <tr>
           <th scope="col">Номер</th>
           <th scope="col">Цель доступа</th>
+          <th scope="col">Обоснование</th>
           <th scope="col">Контур</th>
           <th scope="col">Статус</th>
         </tr>
       </thead>
       <tbody>
         <tr v-if="items.length === 0">
-          <td colspan="4" class="empty">Заявок пока нет</td>
+          <td colspan="5" class="empty">Заявок пока нет</td>
         </tr>
         <tr v-for="item in items" :key="item.id">
           <td class="cell-number">{{ item.requestNumber }}</td>
           <td>{{ item.purpose }}</td>
+          <td class="cell-justification">{{ item.justification }}</td>
           <td class="cell-contour">№ {{ item.contourId }}</td>
           <td>
             <span :class="['status', 'status--' + item.status.toLowerCase()]">
@@ -51,7 +53,7 @@ const statusLabels = {
 
 .requests-table {
   width: 100%;
-  min-width: 680px;
+  min-width: 900px;
   border-collapse: collapse;
 }
 
@@ -87,6 +89,13 @@ const statusLabels = {
   font-size: 13px;
   font-weight: 700;
   white-space: nowrap;
+}
+
+.cell-justification {
+  max-width: 340px;
+  color: var(--muted);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
 }
 
 .cell-contour {

@@ -23,7 +23,7 @@ public sealed class InfoController : ControllerBase
         {
             application = "VPN Access Requests API",
             environment = _environment.EnvironmentName,
-            version = "ЛР10",
+            version = "ЛР11",
             storage = _tickets.GetStorageDescription(),
         });
     }

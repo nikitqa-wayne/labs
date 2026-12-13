@@ -1,11 +1,46 @@
 <script setup>
 import { ref } from 'vue'
-import { RouterLink } from 'vue-router'
+import { RouterLink, useRoute, useRouter } from 'vue-router'
+import { getAuthErrorMessage, login } from '../api/auth.js'
+import { setSession } from '../authStore.js'
 
-const message = ref('')
+const route = useRoute()
+const router = useRouter()
 
-function handleLogin() {
-  message.value = 'Вход появится в ЛР11. Сейчас это только экран.'
+const form = ref({
+  login: '',
+  password: '',
+})
+
+const errorText = ref('')
+const isSubmitting = ref(false)
+
+async function onSubmit() {
+  if (isSubmitting.value) {
+    return
+  }
+
+  const loginValue = form.value.login.trim()
+  if (!loginValue || !form.value.password) {
+    errorText.value = 'Введите логин и пароль.'
+    return
+  }
+
+  isSubmitting.value = true
+  errorText.value = ''
+
+  try {
+    const data = await login(loginValue, form.value.password)
+    setSession(data)
+
+    const redirect =
+      typeof route.query.redirect === 'string' ? route.query.redirect : '/'
+    router.push(redirect)
+  } catch (error) {
+    errorText.value = getAuthErrorMessage(error)
+  } finally {
+    isSubmitting.value = false
+  }
 }
 </script>
 
@@ -16,23 +51,26 @@ function handleLogin() {
         <p class="eyebrow">Служебный вход</p>
         <h1>Вход в систему</h1>
         <p class="lead">
-          Заготовка экрана. Настоящая авторизация и роли появятся в ЛР11.
+          Вход выдаёт JWT. Сервер проверяет токен и роль при каждом запросе,
+          поэтому скрытая кнопка не заменяет проверку прав.
         </p>
       </div>
     </div>
 
     <section class="panel login-panel" aria-labelledby="login-title">
-      <h2 id="login-title">Вход</h2>
+      <h2 id="login-title">Логин и пароль</h2>
 
-      <form class="request-form" @submit.prevent="handleLogin">
+      <form class="request-form" @submit.prevent="onSubmit">
         <div class="field">
           <label for="login">Логин</label>
           <input
             id="login"
+            v-model="form.login"
             name="login"
             type="text"
             autocomplete="username"
-            placeholder="ivanov"
+            autofocus
+            placeholder="i.petrov"
           />
         </div>
 
@@ -40,16 +78,26 @@ function handleLogin() {
           <label for="password">Пароль</label>
           <input
             id="password"
+            v-model="form.password"
             name="password"
             type="password"
             autocomplete="current-password"
-            placeholder="••••••••"
+            placeholder="Введите пароль"
           />
         </div>
 
-        <button class="btn btn-primary btn-block" type="submit">Войти</button>
+        <p v-if="errorText" class="form-message form-message--error" role="alert">
+          {{ errorText }}
+        </p>
 
-        <p v-if="message" class="form-message" role="status">{{ message }}</p>
+        <button class="btn btn-primary btn-block" type="submit" :disabled="isSubmitting">
+          {{ isSubmitting ? 'Входим…' : 'Войти' }}
+        </button>
+
+        <p class="login-hint">
+          Учебные учётки: <code>i.petrov / Employee2026!</code> и
+          <code>a.smirnova / Security2026!</code>.
+        </p>
 
         <RouterLink to="/" class="back-link">← Вернуться к списку заявок</RouterLink>
       </form>
@@ -67,5 +115,20 @@ function handleLogin() {
 
 .back-link:hover {
   color: var(--accent);
+}
+
+.login-hint {
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1.55;
+  text-align: center;
+}
+
+.login-hint code {
+  padding: 2px 5px;
+  color: #1e3a8a;
+  background: #eef4ff;
+  border-radius: 5px;
+  white-space: nowrap;
 }
 </style>

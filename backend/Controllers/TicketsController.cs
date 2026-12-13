@@ -1,10 +1,13 @@
+using System.Security.Claims;
 using Backend.Dtos;
 using Backend.Services;
+using Microsoft.AspNetCore.Authorization;
 using Microsoft.AspNetCore.Mvc;
 
 namespace Backend.Controllers;
 
 [ApiController]
+[Authorize]
 [Route("api/access-requests")]
 public sealed class TicketsController : ControllerBase
 {
@@ -21,7 +24,11 @@ public sealed class TicketsController : ControllerBase
     [ProducesResponseType(typeof(IReadOnlyList<AccessRequestResponse>), StatusCodes.Status200OK)]
     public ActionResult<IReadOnlyList<AccessRequestResponse>> GetAll()
     {
-        var items = _tickets.GetAll()
+        var canViewAll =
+            User.IsInRole("SecurityAdmin") ||
+            User.IsInRole("SecurityHead");
+
+        var items = _tickets.GetAll(GetCurrentUserId(), canViewAll)
             .Select(AccessRequestResponse.FromTicket)
             .ToList();
 
@@ -42,12 +49,24 @@ public sealed class TicketsController : ControllerBase
                 detail: $"Заявки с id={id} нет.");
         }
 
+        if (User.IsInRole("Employee") &&
+            ticket.CreatedByUserId != GetCurrentUserId())
+        {
+            return Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Доступ запрещён",
+                detail: "Заявка создана другим сотрудником.");
+        }
+
         return Ok(AccessRequestResponse.FromTicket(ticket));
     }
 
     [HttpPost]
+    [Authorize(Roles = "Employee")]
     [ProducesResponseType(typeof(AccessRequestResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public ActionResult<AccessRequestResponse> Create(
         [FromBody] CreateAccessRequestRequest request)
@@ -61,7 +80,8 @@ public sealed class TicketsController : ControllerBase
         var result = _tickets.Create(
             request.Purpose?.Trim() ?? string.Empty,
             request.ContourId,
-            request.Justification?.Trim() ?? string.Empty);
+            request.Justification?.Trim() ?? string.Empty,
+            GetCurrentUserId());
 
         if (result.Status == TicketOperationStatus.ValidationError)
         {
@@ -81,7 +101,10 @@ public sealed class TicketsController : ControllerBase
     }
 
     [HttpPatch("{id:long}/assignee")]
+    [Authorize(Roles = "SecurityAdmin")]
     [ProducesResponseType(typeof(AccessRequestResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public ActionResult<AccessRequestResponse> Assign(
@@ -109,19 +132,21 @@ public sealed class TicketsController : ControllerBase
     }
 
     [HttpPatch("{id:long}/status")]
+    [Authorize(Roles = "SecurityAdmin")]
     [ProducesResponseType(typeof(AccessRequestResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status401Unauthorized)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status403Forbidden)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status400BadRequest)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
     public ActionResult<AccessRequestResponse> ChangeStatus(
         long id,
-        [FromBody] ChangeStatusRequest request,
-        [FromHeader(Name = "X-User-Id")] long? currentUserId)
+        [FromBody] ChangeStatusRequest request)
     {
         var result = _tickets.ChangeStatus(
             id,
             request.Status,
-            currentUserId);
+            GetCurrentUserId());
 
         return result.Status switch
         {
@@ -135,10 +160,19 @@ public sealed class TicketsController : ControllerBase
                 statusCode: StatusCodes.Status400BadRequest,
                 title: "Ошибка валидации",
                 detail: result.Error),
+            TicketOperationStatus.Forbidden => Problem(
+                statusCode: StatusCodes.Status403Forbidden,
+                title: "Доступ запрещён",
+                detail: result.Error),
             _ => Problem(
                 statusCode: StatusCodes.Status409Conflict,
                 title: "Конфликт состояния",
                 detail: result.Error),
         };
+    }
+
+    private long GetCurrentUserId()
+    {
+        return long.Parse(User.FindFirstValue(ClaimTypes.NameIdentifier)!);
     }
 }
