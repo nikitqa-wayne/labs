@@ -71,11 +71,11 @@ public sealed class TicketService : ITicketService
                 Error: "Контур: целое число больше нуля.");
         }
 
-        if (!_db.NetworkContours.Any(contour => contour.Id == contourId))
+        if (!_db.NetworkContours.Any(contour => contour.Id == contourId && contour.IsActive))
         {
             return new TicketOperationResult(
                 TicketOperationStatus.ValidationError,
-                Error: $"Контура с id={contourId} нет.");
+                Error: $"Контура с id={contourId} нет или он неактивен.");
         }
 
         if (justification.Length < 10 || justification.Length > 500)
@@ -143,13 +143,20 @@ public sealed class TicketService : ITicketService
         }
 
         var assignee = _db.Users
-            .FirstOrDefault(user => user.Id == assigneeUserId && user.IsActive);
+            .FirstOrDefault(user => user.Id == assigneeUserId);
 
         if (assignee is null)
         {
             return new TicketOperationResult(
-                TicketOperationStatus.ValidationError,
+                TicketOperationStatus.NotFound,
                 Error: $"Пользователя с id={assigneeUserId} нет.");
+        }
+
+        if (!assignee.IsActive)
+        {
+            return new TicketOperationResult(
+                TicketOperationStatus.Conflict,
+                Error: "Пользователь неактивен и не может быть исполнителем.");
         }
 
         if (assignee.Role != "SecurityAdmin")

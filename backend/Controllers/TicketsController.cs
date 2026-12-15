@@ -118,7 +118,7 @@ public sealed class TicketsController : ControllerBase
                 AccessRequestResponse.FromTicket(result.Ticket!)),
             TicketOperationStatus.NotFound => Problem(
                 statusCode: StatusCodes.Status404NotFound,
-                title: "Заявка не найдена",
+                title: "Не найдено",
                 detail: result.Error),
             TicketOperationStatus.ValidationError => Problem(
                 statusCode: StatusCodes.Status400BadRequest,

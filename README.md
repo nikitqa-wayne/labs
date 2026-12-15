@@ -40,6 +40,7 @@
 | ЛР10 | EF Core: сервер пишет в базу | `AppDbContext`, миграция `InitialCreate`, PostgreSQL, рестарт-тест | Готово |
 | ЛР11 | Вход и права | JWT, `PasswordHasher`, 401/403, матрица ролей, XSS-проверка | Готово |
 | ЛР12 | Сквозная сборка | Mock выключен, UI → API → PostgreSQL, один `id`, рестарт API | Готово |
+| ЛР13 | Предзащита | Стенд по README, D-01/D-02 закрыты, три критерия на `id = 3`, демо 7 минут, записка | Готово |
 
 ## Структура репозитория
 
@@ -68,13 +69,16 @@
 |   |-- lab-10-ef.md               # ЛР10: EF Core и миграции
 |   |-- lab-11-auth.md             # ЛР11: JWT, роли, пароли
 |   |-- lab-12-integration.md      # ЛР12: сквозной стенд
+|   |-- lab-13-predefense.md       # ЛР13: предзащита и исправления
 |   |-- acceptance-check.md        # ЛР12: три критерия ЛР1
-|   |-- known-defects.md           # ЛР12: известные дефекты
+|   |-- predefense-check.md        # ЛР13: дефекты, демо, вопросы
+|   |-- kursovaya-zapiska.md       # ЛР13: пояснительная записка
+|   |-- known-defects.md           # ЛР12–ЛР13: известные дефекты
 |   |-- role-matrix.md             # ЛР11: роль × действие
 |   |-- api-collection/
 |   |   `-- access-requests.postman_collection.json
 |   `-- reports/
-|       |-- lab-02.md … lab-12.md
+|       |-- lab-02.md … lab-13.md
 |       `-- img/
 |-- frontend/
 |   |-- .env.example               # в Git; .env — локально и не в Git
@@ -365,6 +369,7 @@ Vue выводит обоснование через `{{ item.justification }}`,
 | ЛР10 | [lab-10-ef.md](docs/lab-10-ef.md), [отчёт](docs/reports/lab-10.md) | EF Core, `AppDbContext`, миграция, PostgreSQL, рестарт-тест |
 | ЛР11 | [lab-11-auth.md](docs/lab-11-auth.md), [role-matrix.md](docs/role-matrix.md), [отчёт](docs/reports/lab-11.md) | JWT, `PasswordHasher`, 401/403, роли, XSS |
 | ЛР12 | [lab-12-integration.md](docs/lab-12-integration.md), [acceptance-check.md](docs/acceptance-check.md), [known-defects.md](docs/known-defects.md), [отчёт](docs/reports/lab-12.md) | Сквозной стенд, один `id` в UI/Network/SQL, рестарт API |
+| ЛР13 | [lab-13-predefense.md](docs/lab-13-predefense.md), [predefense-check.md](docs/predefense-check.md), [kursovaya-zapiska.md](docs/kursovaya-zapiska.md), [отчёт](docs/reports/lab-13.md) | Предзащита, D-01/D-02, три критерия на `id = 3`, демо 7 минут |
 
 ## Сквозной сценарий (ЛР12)
 
@@ -375,6 +380,15 @@ Vue выводит обоснование через `{{ item.justification }}`,
 5. API остановлен и запущен снова — заявка на месте.
 
 Результаты и скриншоты — в [acceptance-check.md](docs/acceptance-check.md) и [отчёте](docs/reports/lab-12.md); известные ограничения — в [known-defects.md](docs/known-defects.md).
+
+## Предзащита (ЛР13)
+
+На предзащите стенд проверен по README, исправлены два дефекта:
+
+- **D-01:** назначение несуществующего пользователя теперь даёт `404`, неактивного — `409`;
+- **D-02:** неактивный контур при создании даёт `400`.
+
+Три критерия ЛР1 повторены на новом `id = 3` (`VPN-2026-003`): создание, назначение `d.orlov`, статус `InProgress`; после рестарта API запись на месте. Демо укладывается в 7 минут, записка — в [docs/kursovaya-zapiska.md](docs/kursovaya-zapiska.md). Подробности — в [predefense-check.md](docs/predefense-check.md).
 
 ## Как читать проект
 
@@ -392,6 +406,7 @@ Vue выводит обоснование через `{{ item.justification }}`,
 12. [lab-10-ef.md](docs/lab-10-ef.md) — EF Core, миграции и хранение заявок в PostgreSQL.
 13. [lab-11-auth.md](docs/lab-11-auth.md) и [role-matrix.md](docs/role-matrix.md) — вход, JWT и права ролей.
 14. [lab-12-integration.md](docs/lab-12-integration.md) — сквозной стенд и проверка трёх критериев.
+15. [lab-13-predefense.md](docs/lab-13-predefense.md), [predefense-check.md](docs/predefense-check.md) и [kursovaya-zapiska.md](docs/kursovaya-zapiska.md) — предзащита, дефекты и записка.
 
 ## Воспроизводимый запуск
 
@@ -430,6 +445,8 @@ psql -d vpn_access -f db/queries.sql
 
 ## Что дальше
 
-- **ЛР13 / предзащита:** устранить приоритетные дефекты из [docs/known-defects.md](docs/known-defects.md).
+- Защита курсовой работы.
+- D-03: причина отмены в API и UI — по согласованию с руководителем.
+- Остальные открытые пункты — [docs/known-defects.md](docs/known-defects.md).
 
 Имена полей и путей из ЛР2 не меняются: по ним уже написаны документы, клиент и сервер.
