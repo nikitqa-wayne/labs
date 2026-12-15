@@ -39,7 +39,7 @@
 | ЛР9 | PostgreSQL и SQL | `db/schema.sql`, `seed.sql`, `queries.sql`, индексы, `JOIN` и `GROUP BY` | Готово |
 | ЛР10 | EF Core: сервер пишет в базу | `AppDbContext`, миграция `InitialCreate`, PostgreSQL, рестарт-тест | Готово |
 | ЛР11 | Вход и права | JWT, `PasswordHasher`, 401/403, матрица ролей, XSS-проверка | Готово |
-| ЛР12 | Интеграция клиента с API | Отключить mock, подключить реальные запросы | В плане |
+| ЛР12 | Сквозная сборка | Mock выключен, UI → API → PostgreSQL, один `id`, рестарт API | Готово |
 
 ## Структура репозитория
 
@@ -67,11 +67,14 @@
 |   |-- lab-09-db.md               # ЛР9: схема PostgreSQL и SQL-запросы
 |   |-- lab-10-ef.md               # ЛР10: EF Core и миграции
 |   |-- lab-11-auth.md             # ЛР11: JWT, роли, пароли
+|   |-- lab-12-integration.md      # ЛР12: сквозной стенд
+|   |-- acceptance-check.md        # ЛР12: три критерия ЛР1
+|   |-- known-defects.md           # ЛР12: известные дефекты
 |   |-- role-matrix.md             # ЛР11: роль × действие
 |   |-- api-collection/
 |   |   `-- access-requests.postman_collection.json
 |   `-- reports/
-|       |-- lab-02.md … lab-11.md
+|       |-- lab-02.md … lab-12.md
 |       `-- img/
 |-- frontend/
 |   |-- .env.example               # в Git; .env — локально и не в Git
@@ -115,14 +118,16 @@
     |-- Controllers/
     |   |-- AuthController.cs       # POST /api/auth/login, GET /api/auth/me
     |   |-- InfoController.cs
-    |   `-- TicketsController.cs
+    |   |-- TicketsController.cs
+    |   `-- UsersController.cs      # GET /api/users?role=SecurityAdmin
     |-- Dtos/
     |   |-- CreateAccessRequestRequest.cs
     |   |-- AssignAccessRequestRequest.cs
     |   |-- ChangeStatusRequest.cs
     |   |-- AccessRequestResponse.cs
     |   |-- LoginRequest.cs
-    |   `-- AuthResponse.cs
+    |   |-- AuthResponse.cs
+    |   `-- UserOptionResponse.cs
     |-- Services/
     |   |-- ITicketService.cs
     |   |-- TicketService.cs        # работа через AppDbContext
@@ -160,7 +165,7 @@ cp .env.example .env
 
 Открыть адрес, который напечатает Vite, обычно `http://localhost:5173`.
 
-`.env` хранится локально и не коммитится. В Git есть только `.env.example` без секретов.
+`.env` хранится локально и не коммитится. В Git есть только `.env.example` без секретов; в нём уже стоит `VITE_USE_MOCK=false` и `VITE_API_BASE_URL=http://localhost:5000`.
 
 ## Запуск API
 
@@ -191,12 +196,13 @@ dotnet run
 
 **`/health` проверяет только доступность процесса (liveness), а не создание заявки.** Успешный `200` на `/health` не доказывает, что `POST /api/access-requests` уже готов; создание проверяется отдельным запросом.
 
-## API заявок и вход (ЛР8–ЛР11)
+## API заявок и вход (ЛР8–ЛР12)
 
 | Метод и путь | Успех | Назначение |
 |--------------|-------|------------|
 | `POST /api/auth/login` | `200` | Логин и пароль → JWT |
 | `GET /api/auth/me` | `200` | Текущий пользователь по токену |
+| `GET /api/users?role=SecurityAdmin` | `200` | Активные администраторы ИБ для выбора исполнителя; только `SecurityAdmin` |
 | `POST /api/access-requests` | `201` | Создать заявку |
 | `GET /api/access-requests` | `200` | Список; пустой — `200 []` |
 | `GET /api/access-requests/{id}` | `200` | Одна заявка |
@@ -223,7 +229,7 @@ dotnet run
 
 Учебные учётки: `i.petrov / Employee2026!` (сотрудник) и `a.smirnova / Security2026!` (администратор ИБ). Дополнительно: `d.orlov / Security2026!` — второй администратор для проверки `403`, `e.volkova / Head2026!` — начальник отдела. Пароли в PostgreSQL хранятся как хеши `PasswordHasher<User>`.
 
-Причина отмены, если клиент её не передал, заполняется сервером, чтобы `CHECK` ЛР9 не давал `500`.
+В интерфейсе администратор видит выбор исполнителя и кнопки «В работу», «Закрыть», «Отменить». Назначать можно только активного `SecurityAdmin`; назначение сотрудника даёт `409`. Причина отмены, если клиент её не передал, заполняется сервером, чтобы `CHECK` ЛР9 не давал `500`.
 
 Для проверки безопасного `500` в Development можно отправить `X-Test-Crash: 1` при создании: сервер пишет одну строку в лог, клиент получает ProblemDetails без stack trace. В обычных запросах заголовок не используется.
 
@@ -341,7 +347,7 @@ Vue выводит обоснование через `{{ item.justification }}`,
 | `http://localhost:5173/new` | `pages/TicketNew.vue` | Форма создания с проверкой и отправкой |
 | `http://localhost:5173/login` | `pages/Login.vue` | Логин, пароль и кнопка входа |
 
-Экран входа работает с реальным `POST /api/auth/login` и сохраняет JWT. Список и создание по умолчанию ещё используют mock; с `?real=1` они идут в API с токеном. Полное отключение mock — ЛР12.
+Экран входа работает с `POST /api/auth/login` и сохраняет JWT. Mock отключён: `.env` и `.env.example` содержат `VITE_USE_MOCK=false`, поэтому список, создание, назначение и смена статуса идут в API. Без JWT router перенаправляет на `/login`.
 
 ## Документы по лабораторным
 
@@ -358,6 +364,17 @@ Vue выводит обоснование через `{{ item.justification }}`,
 | ЛР9 | [lab-09-db.md](docs/lab-09-db.md), [отчёт](docs/reports/lab-09.md) | PostgreSQL, три таблицы, ключи, CHECK, индексы, seed, JOIN и GROUP BY |
 | ЛР10 | [lab-10-ef.md](docs/lab-10-ef.md), [отчёт](docs/reports/lab-10.md) | EF Core, `AppDbContext`, миграция, PostgreSQL, рестарт-тест |
 | ЛР11 | [lab-11-auth.md](docs/lab-11-auth.md), [role-matrix.md](docs/role-matrix.md), [отчёт](docs/reports/lab-11.md) | JWT, `PasswordHasher`, 401/403, роли, XSS |
+| ЛР12 | [lab-12-integration.md](docs/lab-12-integration.md), [acceptance-check.md](docs/acceptance-check.md), [known-defects.md](docs/known-defects.md), [отчёт](docs/reports/lab-12.md) | Сквозной стенд, один `id` в UI/Network/SQL, рестарт API |
+
+## Сквозной сценарий (ЛР12)
+
+1. `i.petrov` входит и создаёт заявку на `/new`.
+2. `a.smirnova` входит, назначает исполнителя `d.orlov` в списке.
+3. `d.orlov` входит вторым пользователем и нажимает «В работу».
+4. Один `id = 1` виден в UI, Network и SQL.
+5. API остановлен и запущен снова — заявка на месте.
+
+Результаты и скриншоты — в [acceptance-check.md](docs/acceptance-check.md) и [отчёте](docs/reports/lab-12.md); известные ограничения — в [known-defects.md](docs/known-defects.md).
 
 ## Как читать проект
 
@@ -374,6 +391,7 @@ Vue выводит обоснование через `{{ item.justification }}`,
 11. [lab-09-db.md](docs/lab-09-db.md) — SQL-схема, индексы и обязательные запросы.
 12. [lab-10-ef.md](docs/lab-10-ef.md) — EF Core, миграции и хранение заявок в PostgreSQL.
 13. [lab-11-auth.md](docs/lab-11-auth.md) и [role-matrix.md](docs/role-matrix.md) — вход, JWT и права ролей.
+14. [lab-12-integration.md](docs/lab-12-integration.md) — сквозной стенд и проверка трёх критериев.
 
 ## Воспроизводимый запуск
 
@@ -386,7 +404,7 @@ npm install
 npm run dev
 ```
 
-Сервер (ЛР10–ЛР11):
+Сервер (ЛР10–ЛР12):
 
 ```bash
 createdb vpn_access_ef
@@ -408,10 +426,10 @@ psql -d vpn_access -f db/seed.sql
 psql -d vpn_access -f db/queries.sql
 ```
 
-Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. Вход уже работает с API; список и создание по умолчанию используют mock, с `?real=1` — реальный API с JWT. Полное отключение mock — в ЛР12.
+Клиент открывается на `http://localhost:5173`, сервер — на `http://localhost:5000`. В `.env.example` уже стоит `VITE_USE_MOCK=false`; список, создание, назначение и статус идут через API с JWT. Mock в `mockTickets.js` остался только для демонстрационного режима.
 
 ## Что дальше
 
-- **ЛР12:** отключить mock и подключить клиент к реальному API.
+- **ЛР13 / предзащита:** устранить приоритетные дефекты из [docs/known-defects.md](docs/known-defects.md).
 
 Имена полей и путей из ЛР2 не меняются: по ним уже написаны документы, клиент и сервер.

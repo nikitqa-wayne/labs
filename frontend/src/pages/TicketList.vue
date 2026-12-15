@@ -2,13 +2,23 @@
 import { computed, onMounted, ref } from 'vue'
 import { RouterLink } from 'vue-router'
 import TicketTable from '../components/TicketTable.vue'
-import { getTickets, getApiErrorMessage } from '../api/tickets.js'
+import {
+  assignTicket,
+  changeTicketStatus,
+  getApiErrorMessage,
+  getTickets,
+  getUsers,
+} from '../api/tickets.js'
 import { session } from '../authStore.js'
-import { items, setItems } from '../ticketsStore.js'
+import { items, replaceItem, setItems } from '../ticketsStore.js'
 
 const screen = ref('loading')
 const errorText = ref('')
+const actionError = ref('')
+const actionBusy = ref(false)
+const users = ref([])
 const canCreate = computed(() => session.value?.user?.role === 'Employee')
+const isAuthenticated = computed(() => Boolean(session.value?.token))
 
 async function loadTickets() {
   screen.value = 'loading'
@@ -24,7 +34,58 @@ async function loadTickets() {
   }
 }
 
-onMounted(loadTickets)
+async function loadUsers() {
+  if (session.value?.user?.role !== 'SecurityAdmin') {
+    return
+  }
+
+  try {
+    users.value = await getUsers()
+  } catch (error) {
+    actionError.value = getApiErrorMessage(error)
+  }
+}
+
+async function onAssign(payload) {
+  if (actionBusy.value) {
+    return
+  }
+
+  actionBusy.value = true
+  actionError.value = ''
+
+  try {
+    const updated = await assignTicket(payload.id, payload.assigneeUserId)
+    replaceItem(updated)
+  } catch (error) {
+    actionError.value = getApiErrorMessage(error)
+  } finally {
+    actionBusy.value = false
+  }
+}
+
+async function onStatus(payload) {
+  if (actionBusy.value) {
+    return
+  }
+
+  actionBusy.value = true
+  actionError.value = ''
+
+  try {
+    const updated = await changeTicketStatus(payload.id, payload.status)
+    replaceItem(updated)
+  } catch (error) {
+    actionError.value = getApiErrorMessage(error)
+  } finally {
+    actionBusy.value = false
+  }
+}
+
+onMounted(() => {
+  loadTickets()
+  loadUsers()
+})
 </script>
 
 <template>
@@ -34,13 +95,21 @@ onMounted(loadTickets)
         <p class="eyebrow">Реестр заявок</p>
         <h1>Список заявок</h1>
         <p class="lead">
-          Список приходит из API-модуля. В демо-режиме работает mock; с
-          <code>?real=1</code> запрос уходит в ASP.NET Core с JWT.
+          Список приходит из API. Mock отключён, данные хранятся в PostgreSQL;
+          действия доступны по роли из JWT.
         </p>
       </div>
       <RouterLink v-if="canCreate" to="/new" class="btn btn-primary">
         + Новая заявка
       </RouterLink>
+      <button
+        v-else-if="isAuthenticated"
+        class="btn btn-ghost"
+        type="button"
+        @click="loadTickets"
+      >
+        Обновить
+      </button>
       <RouterLink v-else to="/login" class="btn btn-primary">
         Войти
       </RouterLink>
@@ -68,9 +137,9 @@ onMounted(loadTickets)
         <RouterLink v-if="canCreate" to="/new" class="btn btn-primary">
           Создать заявку
         </RouterLink>
-        <RouterLink v-else to="/login" class="btn btn-primary">
-          Войти
-        </RouterLink>
+        <button v-else class="btn btn-ghost" type="button" @click="loadTickets">
+          Обновить
+        </button>
       </div>
 
       <div v-else-if="screen === 'error'" class="state state-error" role="alert">
@@ -81,14 +150,30 @@ onMounted(loadTickets)
         </button>
       </div>
 
-      <TicketTable v-else :items="items" />
+      <p
+        v-if="actionError && screen === 'data'"
+        class="form-message form-message--error"
+        role="alert"
+      >
+        {{ actionError }}
+      </p>
+
+      <TicketTable
+        v-if="screen === 'data'"
+        :items="items"
+        :users="users"
+        :current-user-id="session?.user?.id ?? null"
+        :current-role="session?.user?.role || ''"
+        @assign="onAssign"
+        @status="onStatus"
+      />
     </section>
 
     <p class="note">
       Список загружается через <code>getTickets()</code> из
-      <code>src/api/tickets.js</code>. Без <code>?real=1</code> ответ формирует
-      <code>mockTickets.js</code>; с <code>?real=1</code> запрос идёт в ASP.NET
-      Core с JWT. После ЛР12 mock будет отключён.
+      <code>src/api/tickets.js</code>. В рабочем режиме
+      <code>VITE_USE_MOCK=false</code>, поэтому запросы идут в ASP.NET Core с
+      JWT.
     </p>
   </main>
 </template>

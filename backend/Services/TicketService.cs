@@ -24,7 +24,7 @@ public sealed class TicketService : ITicketService
 
     public string GetStorageDescription()
     {
-        return "PostgreSQL via EF Core + JWT (ЛР11)";
+        return "PostgreSQL via EF Core + JWT (ЛР12)";
     }
 
     public IReadOnlyList<Ticket> GetAll(long currentUserId, bool canViewAll)
@@ -142,11 +142,21 @@ public sealed class TicketService : ITicketService
                 Error: "Назначить исполнителя можно только новой заявке.");
         }
 
-        if (!_db.Users.Any(user => user.Id == assigneeUserId))
+        var assignee = _db.Users
+            .FirstOrDefault(user => user.Id == assigneeUserId && user.IsActive);
+
+        if (assignee is null)
         {
             return new TicketOperationResult(
                 TicketOperationStatus.ValidationError,
                 Error: $"Пользователя с id={assigneeUserId} нет.");
+        }
+
+        if (assignee.Role != "SecurityAdmin")
+        {
+            return new TicketOperationResult(
+                TicketOperationStatus.Conflict,
+                Error: "Исполнителем может быть только администратор ИБ.");
         }
 
         ticket.AssigneeUserId = assigneeUserId;

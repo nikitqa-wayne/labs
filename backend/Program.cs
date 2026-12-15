@@ -46,8 +46,8 @@ builder.Services.AddSwaggerGen(options =>
     options.SwaggerDoc("v1", new OpenApiInfo
     {
         Title = "VPN Access Requests API",
-        Version = "ЛР11",
-        Description = "Заявки на доступ: вход, роли, назначение и статус. Хранение — PostgreSQL через EF Core.",
+        Version = "ЛР12",
+        Description = "Заявки на доступ: сквозной стенд Vue + ASP.NET Core + PostgreSQL, вход по JWT.",
     });
 
     options.AddSecurityDefinition("Bearer", new OpenApiSecurityScheme

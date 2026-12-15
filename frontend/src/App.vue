@@ -10,8 +10,8 @@ import AppHeader from './components/AppHeader.vue'
     <RouterView />
 
     <footer class="app-footer">
-      <span>ЛР11 · вход и права</span>
-      <span>JWT + PostgreSQL</span>
+      <span>ЛР12 · сквозная сборка</span>
+      <span>Vue + ASP.NET Core + PostgreSQL</span>
     </footer>
   </div>
 </template>

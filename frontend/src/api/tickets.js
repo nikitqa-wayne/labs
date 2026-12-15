@@ -83,6 +83,40 @@ export async function createTicket(body) {
   return readResponse(response)
 }
 
+export async function getUsers() {
+  const response = await fetch(`${baseUrl}/api/users?role=SecurityAdmin`, {
+    headers: authHeaders(),
+  })
+
+  return readResponse(response)
+}
+
+export async function assignTicket(id, assigneeUserId) {
+  const response = await fetch(`${baseUrl}/api/access-requests/${id}/assignee`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(),
+    },
+    body: JSON.stringify({ assigneeUserId }),
+  })
+
+  return readResponse(response)
+}
+
+export async function changeTicketStatus(id, status) {
+  const response = await fetch(`${baseUrl}/api/access-requests/${id}/status`, {
+    method: 'PATCH',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(),
+    },
+    body: JSON.stringify({ status }),
+  })
+
+  return readResponse(response)
+}
+
 export function getApiErrorMessage(error) {
   if (error?.status === 400) {
     return 'Проверьте поля: сервер отклонил данные.'
@@ -94,6 +128,10 @@ export function getApiErrorMessage(error) {
 
   if (error?.status === 403) {
     return 'Недостаточно прав для этого действия.'
+  }
+
+  if (error?.status === 409) {
+    return error.data?.detail || 'Действие противоречит состоянию заявки.'
   }
 
   if (error?.status === 500) {

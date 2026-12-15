@@ -31,7 +31,11 @@ export const router = createRouter({
 })
 
 router.beforeEach((to) => {
-  if (to.name === 'ticket-new' && !getToken()) {
+  if (to.name === 'login') {
+    return true
+  }
+
+  if (!getToken()) {
     return {
       name: 'login',
       query: { redirect: to.fullPath },
