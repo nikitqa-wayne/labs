@@ -14,6 +14,8 @@ public sealed class Ticket
 
     public string Status { get; set; } = "New";
 
+    public AccessStatus StatusReference { get; set; } = null!;
+
     public long CreatedByUserId { get; set; }
 
     public long? AssigneeUserId { get; set; }

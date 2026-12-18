@@ -8,8 +8,23 @@
 
 BEGIN;
 
-TRUNCATE TABLE access_requests, network_contours, users
+TRUNCATE TABLE access_requests, network_contours, users, roles, statuses
     RESTART IDENTITY CASCADE;
+
+-- Справочник ролей. Английские коды используются в API, name — для экрана.
+INSERT INTO roles (code, name)
+VALUES
+    ('Employee',     'Сотрудник'),
+    ('SecurityAdmin', 'Администратор ИБ'),
+    ('SecurityHead', 'Начальник отдела ИБ');
+
+-- Справочник статусов заявки. Коды сохраняются в JSON и SQL.
+INSERT INTO statuses (code, name)
+VALUES
+    ('New',        'Новая'),
+    ('InProgress', 'В обработке'),
+    ('Closed',     'Выполнено'),
+    ('Cancelled',  'Отклонено');
 
 -- 4 пользователя: сотрудник, два администратора ИБ и начальник отдела.
 INSERT INTO users (id, login, full_name, role, password_hash, is_active, created_at)

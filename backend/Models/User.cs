@@ -10,6 +10,8 @@ public sealed class User
 
     public string Role { get; set; } = string.Empty;
 
+    public Role RoleReference { get; set; } = null!;
+
     public string PasswordHash { get; set; } = string.Empty;
 
     public bool IsActive { get; set; } = true;

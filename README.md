@@ -50,7 +50,7 @@
 |-- .gitignore
 |-- db/
 |   |-- schema.sql                 # ЛР9: таблицы, ключи, CHECK, индексы
-|   |-- seed.sql                   # ЛР9: 4 пользователя, 3 контура, 7 заявок
+|   |-- seed.sql                   # ЛР9: 3 роли, 4 статуса, 4 пользователя, 3 контура, 7 заявок
 |   `-- queries.sql                # ЛР9: фильтр, JOIN, GROUP BY, проверка CHECK
 |-- docs/
 |   |-- project-proposal.md        # ЛР1: заявка на тему
@@ -139,12 +139,16 @@
     |-- Models/
     |   |-- Ticket.cs
     |   |-- User.cs
-    |   `-- NetworkContour.cs
+    |   |-- NetworkContour.cs
+    |   |-- Role.cs
+    |   `-- AccessStatus.cs
     |-- Migrations/
     |   |-- 20261212092915_InitialCreate.cs
     |   |-- 20261212092915_InitialCreate.Designer.cs
     |   |-- 20261212100549_AddPasswordHashes.cs
     |   |-- 20261212100549_AddPasswordHashes.Designer.cs
+    |   |-- 20261218125010_AddRolesAndStatuses.cs
+    |   |-- 20261218125010_AddRolesAndStatuses.Designer.cs
     |   `-- AppDbContextModelSnapshot.cs
     `-- Data/
         `-- AppDbContext.cs
@@ -251,8 +255,8 @@ SQL-схема лежит в `db/` и не зависит от backend: её м�
 
 | Файл | Что делает |
 |------|------------|
-| `db/schema.sql` | Создаёт `users`, `network_contours`, `access_requests`, ключи, `CHECK` и индексы |
-| `db/seed.sql` | Заполняет 4 пользователя, 3 контура и 7 заявок во всех четырёх статусах |
+| `db/schema.sql` | Создаёт `roles`, `statuses`, `users`, `network_contours`, `access_requests`, ключи, `CHECK` и индексы |
+| `db/seed.sql` | Заполняет 3 роли, 4 статуса, 4 пользователя, 3 контура и 7 заявок |
 | `db/queries.sql` | Фильтр, сортировка, `JOIN`, `GROUP BY` и проверка `CHECK` |
 
 ```bash
@@ -262,11 +266,13 @@ psql -d vpn_access -f db/seed.sql
 psql -d vpn_access -f db/queries.sql
 ```
 
-Схему и seed можно запускать повторно: `schema.sql` пересоздаёт только три таблицы проекта, `seed.sql` очищает их через `TRUNCATE` и заполняет заново.
+Схему и seed можно запускать повторно: `schema.sql` пересоздаёт только пять таблиц проекта, `seed.sql` очищает их через `TRUNCATE` и заполняет заново.
 
 | Правило | Где закреплено |
 |---------|----------------|
-| Только четыре статуса | `CHECK (status IN ('New', 'InProgress', 'Closed', 'Cancelled'))` |
+| Роли хранятся в справочнике | `roles(code PK, name)`, `users.role → roles.code` по FK `fk_users_role` |
+| Статусы хранятся в справочнике | `statuses(code PK, name)`, `access_requests.status → statuses.code` по FK `fk_access_requests_status` |
+| Только четыре статуса | `CHECK (status IN ('New', 'InProgress', 'Closed', 'Cancelled'))` + FK на `statuses` |
 | Отмена требует причину | `CHECK` на `cancel_reason` длиной 5–300 |
 | Новая заявка может быть без исполнителя | `assignee_user_id` допускает `NULL` |
 | Название контура не дублируется | В заявке только `contour_id`, название — в `network_contours.name` |
@@ -289,9 +295,11 @@ psql -d vpn_access -f db/queries.sql
 |-------|---------|
 | `Ticket` | `access_requests` |
 | `User` | `users` |
+| `Role` | `roles` |
+| `AccessStatus` | `statuses` |
 | `NetworkContour` | `network_contours` |
 
-`AppDbContext` задаёт `snake_case`-имена, длины, `CHECK`, внешние ключи и индексы. Миграция также добавляет 6 пользователей и 3 контура; заявок при первом запуске нет.
+`AppDbContext` задаёт `snake_case`-имена, длины, `CHECK`, внешние ключи и индексы. Миграция также добавляет 3 роли, 4 статуса, 6 пользователей и 3 контура; заявок при первом запуске нет.
 
 ```bash
 cd backend
@@ -358,7 +366,7 @@ Vue выводит обоснование через `{{ item.justification }}`,
 | Требование карточки ЛР2 | Файл | Что внутри |
 |--------------------------|------|------------|
 | Схема из трёх узлов | [architecture.md](docs/architecture.md) | Vue `:5173` → ASP.NET Core `:5000` → PostgreSQL `:5432`, две стрелки, подпись «архитектура web-ИС семестра» |
-| ER / data-model | [data-model.md](docs/data-model.md) | Три сущности, ER-диаграмма, PK/FK, связи, `id ≠ requestNumber`, явная проверка 3НФ |
+| ER / data-model | [data-model.md](docs/data-model.md) | Три основные сущности, справочники ролей и статусов, ER-диаграмма, PK/FK, связи, `id ≠ requestNumber`, явная проверка 3НФ |
 | Таблица API из пяти путей | [api-contract.md](docs/api-contract.md) | `GET` списка, `GET` по id, `POST`, два `PATCH`; `DELETE` отсутствует |
 | Матрица критериев | [requirements-matrix.md](docs/requirements-matrix.md) | Требование → поле/сущность → запрос → критерий и наблюдаемый результат |
 
@@ -376,7 +384,7 @@ Vue выводит обоснование через `{{ item.justification }}`,
 | ЛР6 | [lab-06-api.md](docs/lab-06-api.md), [отчёт](docs/reports/lab-06.md) | API-модуль, mock, четыре состояния, 400/500/нет связи |
 | ЛР7 | [lab-07-api.md](docs/lab-07-api.md), [отчёт](docs/reports/lab-07.md) | ASP.NET Core, порт 5000, Swagger, `/health`, `/info`, DI |
 | ЛР8 | [lab-08-api.md](docs/lab-08-api.md), [отчёт](docs/reports/lab-08.md), [Postman-коллекция](docs/api-collection/access-requests.postman_collection.json) | REST заявок, валидация, 201/400/404/409, безопасный 500 |
-| ЛР9 | [lab-09-db.md](docs/lab-09-db.md), [отчёт](docs/reports/lab-09.md) | PostgreSQL, три таблицы, ключи, CHECK, индексы, seed, JOIN и GROUP BY |
+| ЛР9 | [lab-09-db.md](docs/lab-09-db.md), [отчёт](docs/reports/lab-09.md) | PostgreSQL, пять таблиц, справочники ролей и статусов с FK, ключи, CHECK, индексы, seed, JOIN и GROUP BY |
 | ЛР10 | [lab-10-ef.md](docs/lab-10-ef.md), [отчёт](docs/reports/lab-10.md) | EF Core, `AppDbContext`, миграция, PostgreSQL, рестарт-тест |
 | ЛР11 | [lab-11-auth.md](docs/lab-11-auth.md), [role-matrix.md](docs/role-matrix.md), [отчёт](docs/reports/lab-11.md) | JWT, `PasswordHasher`, 401/403, роли, XSS |
 | ЛР12 | [lab-12-integration.md](docs/lab-12-integration.md), [acceptance-check.md](docs/acceptance-check.md), [known-defects.md](docs/known-defects.md), [отчёт](docs/reports/lab-12.md) | Сквозной стенд, один `id` в UI/Network/SQL, рестарт API |

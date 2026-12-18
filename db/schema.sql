@@ -11,9 +11,33 @@ BEGIN;
 DROP TABLE IF EXISTS access_requests;
 DROP TABLE IF EXISTS network_contours;
 DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS roles;
+DROP TABLE IF EXISTS statuses;
+
+-- ------------------------------------------------------------
+-- Справочник ролей: пользователь ссылается на код роли по FK.
+-- ------------------------------------------------------------
+CREATE TABLE roles (
+    code varchar(32)  NOT NULL,
+    name varchar(120) NOT NULL,
+
+    CONSTRAINT pk_roles PRIMARY KEY (code)
+);
+
+-- ------------------------------------------------------------
+-- Справочник статусов заявки: статус хранится один раз здесь,
+-- а access_requests.status ссылается на код по FK.
+-- ------------------------------------------------------------
+CREATE TABLE statuses (
+    code varchar(16)  NOT NULL,
+    name varchar(120) NOT NULL,
+
+    CONSTRAINT pk_statuses PRIMARY KEY (code)
+);
 
 -- ------------------------------------------------------------
 -- Пользователи: автор заявки и исполнитель — разные ссылки.
+-- role — FK на справочник roles.code.
 -- ------------------------------------------------------------
 CREATE TABLE users (
     id            bigint GENERATED ALWAYS AS IDENTITY,
@@ -31,7 +55,9 @@ CREATE TABLE users (
     CONSTRAINT ck_users_role
         CHECK (role IN ('Employee', 'SecurityAdmin', 'SecurityHead')),
     CONSTRAINT ck_users_full_name_length
-        CHECK (char_length(btrim(full_name)) BETWEEN 1 AND 120)
+        CHECK (char_length(btrim(full_name)) BETWEEN 1 AND 120),
+    CONSTRAINT fk_users_role
+        FOREIGN KEY (role) REFERENCES roles (code)
 );
 
 -- ------------------------------------------------------------
@@ -99,8 +125,14 @@ CREATE TABLE access_requests (
     CONSTRAINT fk_access_requests_author
         FOREIGN KEY (created_by_user_id) REFERENCES users (id),
     CONSTRAINT fk_access_requests_assignee
-        FOREIGN KEY (assignee_user_id) REFERENCES users (id)
+        FOREIGN KEY (assignee_user_id) REFERENCES users (id),
+    CONSTRAINT fk_access_requests_status
+        FOREIGN KEY (status) REFERENCES statuses (code)
 );
+
+-- зачем: выборка пользователей по роли и JOIN со справочником ролей.
+CREATE INDEX ix_users_role
+    ON users (role);
 
 -- зачем: фильтр «покажи только новые» и GROUP BY по статусу.
 CREATE INDEX ix_access_requests_status

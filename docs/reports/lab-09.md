@@ -6,6 +6,7 @@
 | Студент | Карпухин Никита Дмитриевич |
 | Группа | ТРИС-3-23 |
 | Дата | 11.12.2026 |
+| Обновлено | 18.12.2026 — справочники ролей и статусов, FK |
 | № ЛР | 9 |
 | Тема работы | PostgreSQL и SQL |
 | Тема проекта | Система управления заявками на предоставление удалённого доступа (VPN) |
@@ -19,15 +20,17 @@
 ## 2. Что сделали
 
 1. Создали папку `db/` с тремя скриптами: `schema.sql`, `seed.sql`, `queries.sql`.
-2. Спроектировали таблицы `users`, `network_contours`, `access_requests`.
+2. Спроектировали таблицы `roles`, `statuses`, `users`, `network_contours`, `access_requests`.
 3. Добавили первичные ключи, уникальные ограничения, внешние ключи и `CHECK`.
-4. Ограничили статус четырьмя значениями: `New`, `InProgress`, `Closed`, `Cancelled`.
-5. Сделали `assignee_user_id` необязательным, а `cancel_reason` обязательным для отменённой заявки.
-6. Добавили индексы по статусу, контуру, автору, исполнителю и дате создания.
-7. Заполнили базу: 4 пользователя, 3 контура, 7 заявок во всех четырёх статусах.
-8. Написали четыре запроса: фильтр, `JOIN`, `GROUP BY` по статусу и сводку по контурам.
-9. Проверили, что вставка статуса `Done` отклоняется ограничением `ck_access_requests_status`.
-10. Повторно запустили схему и seed, перезапустили PostgreSQL и убедились, что 7 заявок остались на месте.
+4. Ограничили статус четырьмя значениями: `New`, `InProgress`, `Closed`, `Cancelled`, и вынесли коды в справочник `statuses`.
+5. Сделали `users.role` внешним ключом на `roles.code`, а `access_requests.status` — внешним ключом на `statuses.code`.
+6. Сделали `assignee_user_id` необязательным, а `cancel_reason` обязательным для отменённой заявки.
+7. Добавили индексы по роли, статусу, контуру, автору, исполнителю и дате создания.
+8. Заполнили базу: 3 роли, 4 статуса, 4 пользователя, 3 контура, 7 заявок.
+9. Написали четыре запроса: фильтр, `JOIN`, `GROUP BY` по статусу и сводку по контурам.
+10. Проверили, что вставка статуса `Done` отклоняется ограничением `ck_access_requests_status`.
+11. Проверили FK: удаление используемой роли или статуса блокируется (`fk_users_role`, `fk_access_requests_status`).
+12. Повторно запустили схему и seed, перезапустили PostgreSQL и убедились, что 7 заявок остались на месте.
 
 Клиент и ASP.NET Core на этой работе не менялись.
 
@@ -35,8 +38,8 @@
 
 | Файл | Что внутри |
 |------|------------|
-| `db/schema.sql` | Три таблицы, ключи, `CHECK`, пять индексов |
-| `db/seed.sql` | 4 пользователя, 3 контура, 7 заявок |
+| `db/schema.sql` | Пять таблиц, ключи, `CHECK`, шесть индексов |
+| `db/seed.sql` | 3 роли, 4 статуса, 4 пользователя, 3 контура, 7 заявок |
 | `db/queries.sql` | Четыре выборки и проверка `CHECK` |
 | `docs/lab-09-db.md` | Описание схемы и запросов |
 | `docs/reports/lab-09.md` | Этот отчёт |
@@ -45,17 +48,21 @@
 
 | Таблица | Назначение | Ключи и ограничения |
 |---------|------------|---------------------|
-| `users` | Автор и исполнитель заявки | `PK id`, `UNIQUE login`, `CHECK role` |
+| `roles` | Справочник ролей | `PK code`, `UNIQUE` не нужен: `code` уже PK |
+| `statuses` | Справочник статусов | `PK code` |
+| `users` | Автор и исполнитель заявки | `PK id`, `UNIQUE login`, `FK role → roles.code`, `CHECK role` |
 | `network_contours` | Справочник сетевых контуров | `PK id`, `UNIQUE code` |
-| `access_requests` | Заявка на доступ | `PK id`, `UNIQUE request_number`, три `FK`, `CHECK status` |
+| `access_requests` | Заявка на доступ | `PK id`, `UNIQUE request_number`, четыре `FK`, `CHECK status` |
 
 Основные связи:
 
+- `users.role → roles.code` — обязательная, `fk_users_role`;
+- `access_requests.status → statuses.code` — обязательная, `fk_access_requests_status`;
 - `access_requests.contour_id → network_contours.id` — обязательная;
 - `access_requests.created_by_user_id → users.id` — обязательная;
 - `access_requests.assignee_user_id → users.id` — необязательная, допускает `NULL`.
 
-Статус ограничен явно:
+Статус ограничен явно и дополнительно защищён FK на справочник:
 
 ```sql
 CHECK (status IN ('New', 'InProgress', 'Closed', 'Cancelled'))
@@ -65,9 +72,13 @@ CHECK (status IN ('New', 'InProgress', 'Closed', 'Cancelled'))
 
 Название контура не дублируется в заявке: в `access_requests` хранится только `contour_id`. Это то же решение, что зафиксировано в [data-model.md](../data-model.md) для 3НФ.
 
-![Три таблицы и индексы схемы](img/lab-09-schema.png)
+![Пять таблиц, справочники ролей и статусов, индексы](img/lab-09-schema.png)
 
-На скриншоте `\di` показывает не только пять индексов из `schema.sql`, но и служебные индексы первичных и уникальных ключей.
+На скриншоте `\dt` показывает пять таблиц, включая справочники `roles` и `statuses`; `\di` — индексы из `schema.sql` и служебные индексы первичных и уникальных ключей.
+
+Справочники и внешние ключи:
+
+![Справочники ролей и статусов, FK](img/lab-09-roles-statuses.png)
 
 ## 5. Учебные данные
 
@@ -75,6 +86,8 @@ CHECK (status IN ('New', 'InProgress', 'Closed', 'Cancelled'))
 
 | Таблица | Количество | Состав |
 |---------|------------|--------|
+| `roles` | 3 | `Employee`, `SecurityAdmin`, `SecurityHead` |
+| `statuses` | 4 | `New`, `InProgress`, `Closed`, `Cancelled` |
 | `users` | 4 | сотрудник, два администратора ИБ, начальник отдела |
 | `network_contours` | 3 | `CORP`, `DMZ`, `OT` |
 | `access_requests` | 7 | 2 `New`, 2 `InProgress`, 2 `Closed`, 1 `Cancelled` |
@@ -169,7 +182,7 @@ ORDER BY nc.code, ar.status;
 
 ![Запрос 4: сводка по контурам](img/lab-09-query-contours.png)
 
-## 10. Проверка CHECK
+## 10. Проверка CHECK и FK
 
 Попытались вставить заявку со статусом `Done`:
 
@@ -212,8 +225,10 @@ DETAIL:  Failing row contains (10, VPN-2099-999, Проверка недопус
 |---------|------------------|
 | `contour_id = 999` | `fk_access_requests_contour` — такого контура нет |
 | `status = 'Cancelled'` без `cancel_reason` | `ck_access_requests_cancel_reason` — причина обязательна |
+| `DELETE FROM roles WHERE code = 'Employee'` | `fk_users_role` — роль используется пользователями |
+| `DELETE FROM statuses WHERE code = 'New'` | `fk_access_requests_status` — статус используется заявками |
 
-После обеих ошибок в таблице по-прежнему 7 строк.
+После всех ошибок в таблице по-прежнему 7 строк.
 
 ![Проверка CHECK: статус Done отклонён](img/lab-09-check.png)
 
@@ -225,6 +240,7 @@ DETAIL:  Failing row contains (10, VPN-2099-999, Проверка недопус
 | `seed.sql` запущен повторно | Данные очищены и заполнены снова |
 | PostgreSQL остановлен и запущен | Сервер поднялся |
 | `SELECT count(*) FROM access_requests` после перезапуска | `7` |
+| `roles` / `statuses` после перезапуска | `3` / `4` |
 | `users` / `network_contours` после перезапуска | `4` / `3` |
 
 Данные сохраняются на диске и не зависят от жизни процесса ASP.NET Core. Это главное отличие от ЛР8, где список жил в памяти.
@@ -233,6 +249,7 @@ DETAIL:  Failing row contains (10, VPN-2099-999, Проверка недопус
 
 | Индекс | Поле | Какой запрос ускоряет |
 |--------|------|-----------------------|
+| `ix_users_role` | `role` | Выборка пользователей по роли, `JOIN` с `roles` |
 | `ix_access_requests_status` | `status` | `WHERE status = 'New'`, `GROUP BY status` |
 | `ix_access_requests_contour` | `contour_id` | `JOIN` со справочником, фильтр по контуру |
 | `ix_access_requests_created_by` | `created_by_user_id` | Список «мои заявки» |

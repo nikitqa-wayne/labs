@@ -22,6 +22,47 @@ namespace backend.Migrations
 
             NpgsqlModelBuilderExtensions.UseIdentityByDefaultColumns(modelBuilder);
 
+            modelBuilder.Entity("Backend.Models.AccessStatus", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(16)
+                        .HasColumnType("character varying(16)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Code")
+                        .HasName("pk_statuses");
+
+                    b.ToTable("statuses", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "New",
+                            Name = "Новая"
+                        },
+                        new
+                        {
+                            Code = "InProgress",
+                            Name = "В обработке"
+                        },
+                        new
+                        {
+                            Code = "Closed",
+                            Name = "Выполнено"
+                        },
+                        new
+                        {
+                            Code = "Cancelled",
+                            Name = "Отклонено"
+                        });
+                });
+
             modelBuilder.Entity("Backend.Models.NetworkContour", b =>
                 {
                     b.Property<long>("Id")
@@ -92,6 +133,42 @@ namespace backend.Migrations
                             Description = "АСУ ТП и оборудование производственного участка.",
                             IsActive = true,
                             Name = "Технологический контур"
+                        });
+                });
+
+            modelBuilder.Entity("Backend.Models.Role", b =>
+                {
+                    b.Property<string>("Code")
+                        .HasMaxLength(32)
+                        .HasColumnType("character varying(32)")
+                        .HasColumnName("code");
+
+                    b.Property<string>("Name")
+                        .IsRequired()
+                        .HasMaxLength(120)
+                        .HasColumnType("character varying(120)")
+                        .HasColumnName("name");
+
+                    b.HasKey("Code")
+                        .HasName("pk_roles");
+
+                    b.ToTable("roles", (string)null);
+
+                    b.HasData(
+                        new
+                        {
+                            Code = "Employee",
+                            Name = "Сотрудник"
+                        },
+                        new
+                        {
+                            Code = "SecurityAdmin",
+                            Name = "Администратор ИБ"
+                        },
+                        new
+                        {
+                            Code = "SecurityHead",
+                            Name = "Начальник отдела ИБ"
                         });
                 });
 
@@ -250,6 +327,9 @@ namespace backend.Migrations
                         .IsUnique()
                         .HasDatabaseName("ux_users_login");
 
+                    b.HasIndex("Role")
+                        .HasDatabaseName("ix_users_role");
+
                     b.ToTable("users", null, t =>
                         {
                             t.HasCheckConstraint("ck_users_full_name_length", "char_length(btrim(full_name)) BETWEEN 1 AND 120");
@@ -344,16 +424,47 @@ namespace backend.Migrations
                         .IsRequired()
                         .HasConstraintName("fk_access_requests_author");
 
+                    b.HasOne("Backend.Models.AccessStatus", "StatusReference")
+                        .WithMany("Requests")
+                        .HasForeignKey("Status")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_access_requests_status");
+
                     b.Navigation("Assignee");
 
                     b.Navigation("Contour");
 
                     b.Navigation("CreatedBy");
+
+                    b.Navigation("StatusReference");
+                });
+
+            modelBuilder.Entity("Backend.Models.User", b =>
+                {
+                    b.HasOne("Backend.Models.Role", "RoleReference")
+                        .WithMany("Users")
+                        .HasForeignKey("Role")
+                        .OnDelete(DeleteBehavior.Restrict)
+                        .IsRequired()
+                        .HasConstraintName("fk_users_role");
+
+                    b.Navigation("RoleReference");
+                });
+
+            modelBuilder.Entity("Backend.Models.AccessStatus", b =>
+                {
+                    b.Navigation("Requests");
                 });
 
             modelBuilder.Entity("Backend.Models.NetworkContour", b =>
                 {
                     b.Navigation("Requests");
+                });
+
+            modelBuilder.Entity("Backend.Models.Role", b =>
+                {
+                    b.Navigation("Users");
                 });
 
             modelBuilder.Entity("Backend.Models.User", b =>

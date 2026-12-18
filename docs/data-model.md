@@ -14,12 +14,14 @@
 | Ticket | Заявка на доступ (`AccessRequest`) | `access_requests` | Одна запись процесса: сотрудник просит доступ к контуру |
 | Site | Сетевой контур (`NetworkContour`) | `network_contours` | Справочник: CORP, DMZ, OT и другие сегменты сети |
 | User | Пользователь (`User`) | `users` | Сотрудник, администратор ИБ или начальник отдела |
+| Role | Роль (`Role`) | `roles` | Справочник кодов ролей: `Employee`, `SecurityAdmin`, `SecurityHead` |
+| Status | Статус (`AccessStatus`) | `statuses` | Справочник кодов статусов: `New`, `InProgress`, `Closed`, `Cancelled` |
 | title | `purpose` | `access_requests.purpose` | Цель доступа: зачем нужен VPN |
 | description | `justification` | `access_requests.justification` | Обоснование: почему без доступа нельзя обойтись |
 | siteId | `contourId` | `access_requests.contour_id` | Внешний ключ на справочник контуров |
 | number | `requestNumber` | `access_requests.request_number` | Человеческий номер вида `VPN-2026-001` |
 
-Роли в коде: `Employee` (сотрудник), `SecurityAdmin` (администратор ИБ), `SecurityHead` (начальник отдела ИБ).
+Роли в коде: `Employee` (сотрудник), `SecurityAdmin` (администратор ИБ), `SecurityHead` (начальник отдела ИБ). Коды ролей и статусов хранятся в справочниках `roles` и `statuses`; пользователь и заявка ссылаются на них по FK.
 
 ### 1.1. Соответствие имён C#/JSON и PostgreSQL
 
@@ -28,7 +30,7 @@
 | `id` | `id` | Все |
 | `login` | `login` | `User` |
 | `fullName` | `full_name` | `User` |
-| `role` | `role` | `User` |
+| `role` | `role` | `User`, FK → `roles.code` |
 | `passwordHash` | `password_hash` | `User` |
 | `isActive` | `is_active` | `User`, `NetworkContour` |
 | `createdAt` | `created_at` | `User`, `AccessRequest` |
@@ -39,7 +41,7 @@
 | `requestNumber` | `request_number` | `AccessRequest` |
 | `purpose` | `purpose` | `AccessRequest` |
 | `justification` | `justification` | `AccessRequest` |
-| `status` | `status` | `AccessRequest` |
+| `status` | `status` | `AccessRequest`, FK → `statuses.code` |
 | `contourId` | `contour_id` | `AccessRequest` |
 | `createdByUserId` | `created_by_user_id` | `AccessRequest` |
 | `assigneeUserId` | `assignee_user_id` | `AccessRequest` |
@@ -49,7 +51,7 @@
 
 ## 2. Сущности и поля
 
-Минимальный набор — три сущности: главная заявка `AccessRequest`, справочник `NetworkContour` и пользователь `User`. У каждой есть первичный ключ `id`.
+Минимальный набор — три основные сущности: главная заявка `AccessRequest`, справочник `NetworkContour` и пользователь `User`. Дополнительно по требованию ЛР9 добавлены справочники `Role` (`roles`) и `AccessStatus` (`statuses`), чтобы роль и статус не были свободными строками.
 
 ### 2.1. `User` — пользователь
 
@@ -58,7 +60,7 @@
 | `id` | `bigint` | **PK** | да | Генерируется базой, никогда не меняется |
 | `login` | `varchar(64)` | **UQ** | да | Латиница, цифры, `.`, `_`, `-`; 3–64 символа |
 | `fullName` | `varchar(120)` | — | да | ФИО для экрана и отчётов |
-| `role` | `varchar(32)` | — | да | `Employee`, `SecurityAdmin`, `SecurityHead` |
+| `role` | `varchar(32)` | **FK** → `roles.code` | да | `Employee`, `SecurityAdmin`, `SecurityHead` |
 | `passwordHash` | `varchar(255)` | — | да | Хеш (bcrypt/Argon2); в API никогда не возвращается |
 | `isActive` | `boolean` | — | да | `false` — уволен или заблокирован; вход запрещён |
 | `createdAt` | `timestamptz` | — | да | Момент создания записи |
@@ -85,7 +87,7 @@
 | `requestNumber` | `varchar(20)` | **UQ** | да | Человеческий номер `VPN-2026-001`; уникален |
 | `purpose` | `varchar(80)` | — | да | Цель доступа, 5–80 символов после `trim` |
 | `justification` | `varchar(500)` | — | да | Обоснование, 10–500 символов после `trim` |
-| `status` | `varchar(16)` | — | да | Только `New`, `InProgress`, `Closed`, `Cancelled`; по умолчанию `New` |
+| `status` | `varchar(16)` | **FK** → `statuses.code` | да | Только `New`, `InProgress`, `Closed`, `Cancelled`; по умолчанию `New` |
 | `contourId` | `bigint` | **FK** → `network_contours.id` | да | Контур, к которому просят доступ |
 | `createdByUserId` | `bigint` | **FK** → `users.id` | да | Кто создал заявку; определяется по токену, не по телу запроса |
 | `assigneeUserId` | `bigint` | **FK** → `users.id` | нет | Назначенный администратор; у новой заявки `NULL` |
@@ -94,6 +96,24 @@
 | `updatedAt` | `timestamptz` | — | да | Меняется при назначении и смене статуса |
 
 `createdAt` и `updatedAt` — не «дублирование даты». Это разные факты: когда заявку создали и когда последний раз меняли. Оба нужны для аудита и сортировки.
+
+### 2.4. `Role` — справочник ролей
+
+| Поле | Тип | Ключ | Обязательное | Правило |
+|------|-----|------|--------------|---------|
+| `code` | `varchar(32)` | **PK** | да | `Employee`, `SecurityAdmin`, `SecurityHead` |
+| `name` | `varchar(120)` | — | да | Подпись для экрана: «Сотрудник» и т. д. |
+
+`users.role` — внешний ключ на `roles.code`. В пользователе не хранится название роли текстом.
+
+### 2.5. `AccessStatus` — справочник статусов
+
+| Поле | Тип | Ключ | Обязательное | Правило |
+|------|-----|------|--------------|---------|
+| `code` | `varchar(16)` | **PK** | да | `New`, `InProgress`, `Closed`, `Cancelled` |
+| `name` | `varchar(120)` | — | да | Подпись для экрана: «Новая», «В обработке» и т. д. |
+
+`access_requests.status` — внешний ключ на `statuses.code`. Коды остаются английскими в API и JSON.
 
 ## 3. ER-диаграмма
 
@@ -117,6 +137,24 @@
 
 Обозначения: **PK** — первичный ключ, **UQ** — уникальное поле, **FK** — внешний ключ, `?` — значение может быть пустым (`NULL`).
 
+Справочники ролей и статусов (ЛР9):
+
+```text
++------------------+   1 : N    +------------------+
+| roles            |----------->| users            |
+| PK code          |            | FK role          |
+|    name          |            |    ...           |
++------------------+            +------------------+
+
++------------------+   1 : N    +----------------------+
+| statuses         |----------->| access_requests      |
+| PK code          |            | FK status            |
+|    name          |            |    ...               |
++------------------+            +----------------------+
+```
+
+Это отдельные таблицы-справочники, а не `CHECK`-список внутри заявки: `fk_users_role` и `fk_access_requests_status` не дают сохранить неизвестный код.
+
 `AccessRequest` стоит в центре, потому что это главный объект процесса. `User` связан с ним дважды: как автор и как исполнитель. Это две разные связи с разными правилами, а не одно поле «человек».
 
 ## 4. Связи словами
@@ -126,6 +164,8 @@
 | `NetworkContour` → `AccessRequest` | 1 : N | `contourId NOT NULL` | Один контур — много заявок. Каждая заявка принадлежит ровно одному контуру |
 | `User` → `AccessRequest` (автор) | 1 : N | `createdByUserId NOT NULL` | Один пользователь создаёт много заявок. У заявки всегда есть автор |
 | `User` → `AccessRequest` (исполнитель) | 0..1 : N | `assigneeUserId NULL` | Один администратор может быть назначен на много заявок. У новой заявки исполнителя ещё нет |
+| `Role` → `User` | 1 : N | `users.role NOT NULL` | Одна роль может быть у многих пользователей; код роли хранится в `roles.code` |
+| `AccessStatus` → `AccessRequest` | 1 : N | `access_requests.status NOT NULL` | Один статус может быть у многих заявок; код статуса хранится в `statuses.code` |
 
 Три фразы, которые надо уметь сказать на защите:
 
@@ -170,9 +210,11 @@
 
 | Таблица | От чего зависят неключевые поля | Транзитивных зависимостей |
 |---------|-----------------------------------|---------------------------|
-| `users` | `id` | Нет: `role`, `fullName`, `passwordHash` описывают пользователя |
+| `users` | `id` | Нет: `fullName`, `passwordHash` описывают пользователя; `role` — ссылка на `roles.code` |
 | `network_contours` | `id` | Нет: `code`, `name`, `description` описывают контур |
-| `access_requests` | `id` | Нет: `contourId` и `assigneeUserId` — ссылки, а не копии названий |
+| `access_requests` | `id` | Нет: `contourId`, `assigneeUserId` и `status` — ссылки, а не копии названий |
+| `roles` | `code` | Нет: `name` — название роли, хранится один раз в справочнике |
+| `statuses` | `code` | Нет: `name` — подпись статуса, хранится один раз в справочнике |
 
 Отдельно: `requestNumber` — **альтернативный ключ** (UNIQUE), а не первичный. Он тоже однозначно определяет заявку, но для связей и URL выбран числовой `id`, потому что он стабильнее и короче.
 
@@ -245,7 +287,7 @@ C#-модель ЛР10 закреплена в [`backend/Data/AppDbContext.cs`](
 | `role` в заявке | `users.role` | Роль — свойство пользователя, а не заявки |
 | Роль «Инженер связи» | — | Не вводится: таблица ролей и критерии 2–3 ЛР1 называют исполнителем Администратора ИБ |
 | Иерархия подчинённости (`managerUserId`) | — | Не входит в MVP: статус меняет только назначенный администратор; см. [requirements-matrix.md](requirements-matrix.md), §1.1 |
-| Подпись статуса «Новая» | UI-словарь в Vue | В базе хранится код, подпись меняется без миграции |
+| Подпись статуса «Новая» | `statuses.name` | Код статуса хранится в заявке, подпись — один раз в справочнике |
 | История изменений (аудит) | Запас под ВКР | В ЛР2 не входит; `updatedAt` — минимальный след |
 | Файлы и вложения | Не входит в семестр | Граница MVP из ЛР1 |
 | Пароль открытым текстом | `users.password_hash` | НФТ-3 |
@@ -257,8 +299,9 @@ C#-модель ЛР10 закреплена в [`backend/Data/AppDbContext.cs`](
 ## 11. Чеклист по этому документу
 
 - [x] Есть главный объект, справочник и пользователь
-- [x] У каждой сущности отмечен первичный ключ `id`
+- [x] У каждой таблицы отмечен первичный ключ (`id` или `code`)
 - [x] Внешние ключи отмечены как `FK`
+- [x] Роли и статусы вынесены в справочники `roles` и `statuses`
 - [x] `id` и `requestNumber` — разные поля с разным назначением
 - [x] У новой заявки `assigneeUserId` может быть `NULL`
 - [x] Проверка 3НФ записана отдельным разделом

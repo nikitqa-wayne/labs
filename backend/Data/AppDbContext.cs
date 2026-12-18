@@ -16,12 +16,54 @@ public sealed class AppDbContext : DbContext
 
     public DbSet<NetworkContour> NetworkContours => Set<NetworkContour>();
 
+    public DbSet<Role> Roles => Set<Role>();
+
+    public DbSet<AccessStatus> Statuses => Set<AccessStatus>();
+
     protected override void OnModelCreating(ModelBuilder modelBuilder)
     {
+        ConfigureRoles(modelBuilder);
+        ConfigureStatuses(modelBuilder);
         ConfigureUsers(modelBuilder);
         ConfigureNetworkContours(modelBuilder);
         ConfigureAccessRequests(modelBuilder);
         SeedReferenceData(modelBuilder);
+    }
+
+    private static void ConfigureRoles(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<Role>();
+
+        entity.ToTable("roles");
+        entity.HasKey(x => x.Code).HasName("pk_roles");
+
+        entity.Property(x => x.Code)
+            .HasColumnName("code")
+            .HasMaxLength(32)
+            .IsRequired();
+
+        entity.Property(x => x.Name)
+            .HasColumnName("name")
+            .HasMaxLength(120)
+            .IsRequired();
+    }
+
+    private static void ConfigureStatuses(ModelBuilder modelBuilder)
+    {
+        var entity = modelBuilder.Entity<AccessStatus>();
+
+        entity.ToTable("statuses");
+        entity.HasKey(x => x.Code).HasName("pk_statuses");
+
+        entity.Property(x => x.Code)
+            .HasColumnName("code")
+            .HasMaxLength(16)
+            .IsRequired();
+
+        entity.Property(x => x.Name)
+            .HasColumnName("name")
+            .HasMaxLength(120)
+            .IsRequired();
     }
 
     private static void ConfigureUsers(ModelBuilder modelBuilder)
@@ -79,6 +121,16 @@ public sealed class AppDbContext : DbContext
         entity.HasIndex(x => x.Login)
             .IsUnique()
             .HasDatabaseName("ux_users_login");
+
+        entity.HasIndex(x => x.Role)
+            .HasDatabaseName("ix_users_role");
+
+        entity.HasOne(x => x.RoleReference)
+            .WithMany(x => x.Users)
+            .HasForeignKey(x => x.Role)
+            .HasPrincipalKey(x => x.Code)
+            .HasConstraintName("fk_users_role")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void ConfigureNetworkContours(ModelBuilder modelBuilder)
@@ -238,12 +290,30 @@ public sealed class AppDbContext : DbContext
             .HasForeignKey(x => x.AssigneeUserId)
             .HasConstraintName("fk_access_requests_assignee")
             .OnDelete(DeleteBehavior.Restrict);
+
+        entity.HasOne(x => x.StatusReference)
+            .WithMany(x => x.Requests)
+            .HasForeignKey(x => x.Status)
+            .HasPrincipalKey(x => x.Code)
+            .HasConstraintName("fk_access_requests_status")
+            .OnDelete(DeleteBehavior.Restrict);
     }
 
     private static void SeedReferenceData(ModelBuilder modelBuilder)
     {
         var seededAt = new DateTimeOffset(
             2026, 10, 1, 8, 0, 0, TimeSpan.FromHours(3));
+
+        modelBuilder.Entity<Role>().HasData(
+            new Role { Code = "Employee", Name = "Сотрудник" },
+            new Role { Code = "SecurityAdmin", Name = "Администратор ИБ" },
+            new Role { Code = "SecurityHead", Name = "Начальник отдела ИБ" });
+
+        modelBuilder.Entity<AccessStatus>().HasData(
+            new AccessStatus { Code = "New", Name = "Новая" },
+            new AccessStatus { Code = "InProgress", Name = "В обработке" },
+            new AccessStatus { Code = "Closed", Name = "Выполнено" },
+            new AccessStatus { Code = "Cancelled", Name = "Отклонено" });
 
         modelBuilder.Entity<User>().HasData(
             new User

@@ -44,9 +44,11 @@
 
 | C# | PostgreSQL | Примечание |
 |----|------------|------------|
-| `User` | `users` | Автор и исполнитель |
+| `User` | `users` | Автор и исполнитель; `role` — FK на `roles.code` |
+| `Role` | `roles` | Справочник ролей (добавлен в ЛР13) |
+| `AccessStatus` | `statuses` | Справочник статусов (добавлен в ЛР13) |
 | `NetworkContour` | `network_contours` | Справочник контуров |
-| `Ticket` | `access_requests` | Главный объект |
+| `Ticket` | `access_requests` | Главный объект; `status` — FK на `statuses.code` |
 | `Ticket.Id` | `access_requests.id` | `bigint`, identity |
 | `Ticket.ContourId` | `access_requests.contour_id` | FK → `network_contours.id` |
 | `Ticket.CreatedByUserId` | `access_requests.created_by_user_id` | FK → `users.id` |
@@ -56,6 +58,7 @@
 `AppDbContext.OnModelCreating` задаёт:
 
 - имена таблиц и колонок в `snake_case`;
+- справочники `roles` и `statuses` и FK `users.role → roles.code`, `access_requests.status → statuses.code`;
 - длины `varchar` и обязательность полей;
 - `CHECK` для статуса, длины цели/обоснования, формата номера и причины отмены;
 - внешние ключи с `OnDelete(Restrict)`;
@@ -117,6 +120,8 @@ backend/Migrations/
 ```text
 No migrations were applied. The database is already up to date.
 ```
+
+Позже в репозиторий добавлены миграции `20261212100549_AddPasswordHashes` (ЛР11) и `20261218125010_AddRolesAndStatuses` (ЛР13): справочники `roles`/`statuses` и FK `users.role → roles.code`, `access_requests.status → statuses.code`.
 
 Правила:
 
@@ -188,7 +193,7 @@ EF Core формирует параметризованный SQL; вручну�
 ## Итоговая проверка
 
 - [x] EF Core и Npgsql подключены
-- [x] `AppDbContext` описывает три таблицы
+- [x] `AppDbContext` описывает пять таблиц, включая справочники `roles` и `statuses`
 - [x] Модель соответствует схеме ЛР9
 - [x] Миграция лежит в Git
 - [x] `database update` создаёт таблицы

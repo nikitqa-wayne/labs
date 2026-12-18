@@ -60,6 +60,8 @@ ProductVersion: 9.0.4
 - `Ticket.CreatedByUserId → users.id` — обязательная;
 - `Ticket.AssigneeUserId → users.id` — необязательная, допускает `NULL`.
 
+Позже, в ЛР13, добавлены справочники `roles` и `statuses` и FK `users.role → roles.code`, `access_requests.status → statuses.code` (миграция `AddRolesAndStatuses`). Основные сущности и связи не изменились.
+
 В миграции сохранены ограничения ЛР9:
 
 ```sql
@@ -153,12 +155,14 @@ dotnet ef database update
 No migrations were applied. The database is already up to date.
 ```
 
-После миграции в `vpn_access_ef` появились:
+После всех миграций текущего репозитория в `vpn_access_ef` есть:
 
+- `roles` — 3 строки;
+- `statuses` — 4 строки;
 - `users` — 6 строк;
 - `network_contours` — 3 строки;
 - `access_requests` — 0 строк;
-- `__EFMigrationsHistory` — 1 строка.
+- `__EFMigrationsHistory` — 3 строки (`InitialCreate`, `AddPasswordHashes`, `AddRolesAndStatuses`).
 
 ![Миграция и таблицы](img/lab-10-migration.png)
 

@@ -95,10 +95,11 @@
 
 ## 5. База данных
 
-PostgreSQL 17; таблицы `users`, `network_contours`, `access_requests`. EF Core 9.0.4, миграции в Git:
+PostgreSQL 17; таблицы `roles`, `statuses`, `users`, `network_contours`, `access_requests`. Роль пользователя ссылается на `roles.code`, статус заявки — на `statuses.code` по внешним ключам. EF Core 9.0.4, миграции в Git:
 
 - `20261212092915_InitialCreate`;
-- `20261212100549_AddPasswordHashes`.
+- `20261212100549_AddPasswordHashes`;
+- `20261218125010_AddRolesAndStatuses`.
 
 Схема и учебные SQL-запросы ЛР9 — [db/schema.sql](../db/schema.sql), [db/seed.sql](../db/seed.sql), [db/queries.sql](../db/queries.sql). Для API используется отдельная БД `vpn_access_ef`, схему создаёт миграция. Строка подключения и `Jwt:Key` хранятся в user-secrets/env и не входят в Git.
 

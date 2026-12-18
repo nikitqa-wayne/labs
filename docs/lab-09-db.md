@@ -18,8 +18,8 @@
 
 В ЛР8 заявки хранились в списке внутри процесса ASP.NET Core и пропадали после перезапуска. В ЛР9 для них создана отдельная учебная база:
 
-- `db/schema.sql` — три таблицы, первичные и внешние ключи, ограничения `CHECK`, индексы;
-- `db/seed.sql` — 4 пользователя, 3 сетевых контура и 7 заявок во всех четырёх статусах;
+- `db/schema.sql` — пять таблиц: справочники `roles` и `statuses` и основные `users`, `network_contours`, `access_requests`; первичные и внешние ключи, ограничения `CHECK`, индексы;
+- `db/seed.sql` — 3 роли, 4 статуса, 4 пользователя, 3 сетевых контура и 7 заявок;
 - `db/queries.sql` — фильтр, сортировка, `JOIN`, `GROUP BY` и проверка ограничения статуса.
 
 Клиент и сервер на этой работе не менялись: браузер по-прежнему не подключается к базе напрямую, а ASP.NET Core пока работает с данными в памяти. Подключение EF Core — ЛР10.
@@ -58,12 +58,14 @@ psql -d vpn_access -f db/queries.sql
 
 ### Повторный запуск
 
-`schema.sql` в начале удаляет только три таблицы проекта в правильном порядке:
+`schema.sql` в начале удаляет только пять таблиц проекта в правильном порядке:
 
 ```sql
 DROP TABLE IF EXISTS access_requests;
 DROP TABLE IF EXISTS network_contours;
 DROP TABLE IF EXISTS users;
+DROP TABLE IF EXISTS roles;
+DROP TABLE IF EXISTS statuses;
 ```
 
 Затем таблицы создаются заново. Это учебное пересоздание схемы, а не операция приложения: в REST API `DELETE` по-прежнему отсутствует.
@@ -72,6 +74,24 @@ DROP TABLE IF EXISTS users;
 
 ## Схема
 
+### `roles` — справочник ролей
+
+| Поле | Тип | Ограничение |
+|------|-----|-------------|
+| `code` | `varchar(32)` | `PRIMARY KEY`; `Employee`, `SecurityAdmin`, `SecurityHead` |
+| `name` | `varchar(120)` | `NOT NULL`, подпись для экрана |
+
+`users.role` — внешний ключ `fk_users_role` на `roles.code`. Роль не является свободной строкой в пользователе.
+
+### `statuses` — справочник статусов
+
+| Поле | Тип | Ограничение |
+|------|-----|-------------|
+| `code` | `varchar(16)` | `PRIMARY KEY`; `New`, `InProgress`, `Closed`, `Cancelled` |
+| `name` | `varchar(120)` | `NOT NULL`, подпись для экрана |
+
+`access_requests.status` — внешний ключ `fk_access_requests_status` на `statuses.code`. Английские коды остаются в API и JSON.
+
 ### `users` — пользователи
 
 | Поле | Тип | Ограничение |
@@ -79,7 +99,7 @@ DROP TABLE IF EXISTS users;
 | `id` | `bigint` | `PRIMARY KEY`, `GENERATED ALWAYS AS IDENTITY` |
 | `login` | `varchar(64)` | `NOT NULL`, `UNIQUE`, латиница/цифры/точка/дефис/подчёркивание |
 | `full_name` | `varchar(120)` | `NOT NULL`, 1–120 символов |
-| `role` | `varchar(32)` | `Employee`, `SecurityAdmin` или `SecurityHead` |
+| `role` | `varchar(32)` | `NOT NULL`, `FK → roles.code`; `Employee`, `SecurityAdmin`, `SecurityHead` |
 | `password_hash` | `varchar(255)` | `NOT NULL`; в API не возвращается |
 | `is_active` | `boolean` | `NOT NULL`, по умолчанию `true` |
 | `created_at` | `timestamptz` | `NOT NULL`, по умолчанию `now()` |
@@ -106,7 +126,7 @@ DROP TABLE IF EXISTS users;
 | `request_number` | `varchar(20)` | `NOT NULL`, `UNIQUE`, формат `VPN-ГГГГ-ННН` |
 | `purpose` | `varchar(80)` | `NOT NULL`, 5–80 символов после `btrim` |
 | `justification` | `varchar(500)` | `NOT NULL`, 10–500 символов после `btrim` |
-| `status` | `varchar(16)` | `NOT NULL`, только четыре кода |
+| `status` | `varchar(16)` | `NOT NULL`, `FK → statuses.code`; только четыре кода |
 | `contour_id` | `bigint` | `NOT NULL`, `FK → network_contours.id` |
 | `created_by_user_id` | `bigint` | `NOT NULL`, `FK → users.id` |
 | `assignee_user_id` | `bigint` | `NULL`, `FK → users.id` |
@@ -141,13 +161,16 @@ CHECK (
 | `network_contours` → `access_requests` | 1 : N | У заявки ровно один контур |
 | `users` → `access_requests` (автор) | 1 : N | У заявки всегда есть автор |
 | `users` → `access_requests` (исполнитель) | 0..1 : N | Исполнитель может быть не назначен |
+| `roles` → `users` | 1 : N | Роль пользователя хранится в `roles`, `users.role → roles.code` |
+| `statuses` → `access_requests` | 1 : N | Статус заявки хранится в `statuses`, `access_requests.status → statuses.code` |
 
-Внешние ключи не позволяют сослаться на несуществующий контур или пользователя. Это проверяет сама база, а не только код приложения.
+Внешние ключи не позволяют сослаться на несуществующую роль, статус, контур или пользователя. Это проверяет сама база, а не только код приложения.
 
 ## Индексы
 
 | Индекс | Поле | Зачем |
 |--------|------|-------|
+| `ix_users_role` | `users(role)` | Выборка пользователей по роли и `JOIN` со справочником ролей |
 | `ix_access_requests_status` | `access_requests(status)` | Фильтр `WHERE status = 'New'` и `GROUP BY status` |
 | `ix_access_requests_contour` | `access_requests(contour_id)` | `JOIN` со справочником и фильтр по контуру |
 | `ix_access_requests_created_by` | `access_requests(created_by_user_id)` | Список «мои заявки» |
@@ -160,6 +183,8 @@ CHECK (
 
 `seed.sql` содержит:
 
+- 3 роли: `Employee`, `SecurityAdmin`, `SecurityHead`;
+- 4 статуса: `New`, `InProgress`, `Closed`, `Cancelled`;
 - 4 пользователя: сотрудник, два администратора ИБ и начальник отдела;
 - 3 контура: `CORP`, `DMZ`, `OT`;
 - 7 заявок: 2 `New`, 2 `InProgress`, 2 `Closed`, 1 `Cancelled`.
@@ -291,11 +316,13 @@ DETAIL:  Failing row contains (10, VPN-2099-999, ..., Done, 1, 1, ...).
 
 ## Итоговая проверка
 
-- [x] Есть три таблицы: пользователи, справочник контуров, заявки
+- [x] Есть пять таблиц: роли, статусы, пользователи, справочник контуров, заявки
 - [x] У каждой таблицы есть первичный ключ
+- [x] `users.role` ссылается на `roles.code` по FK
+- [x] `access_requests.status` ссылается на `statuses.code` по FK
 - [x] В заявке есть внешние ключи на контур, автора и исполнителя
 - [x] `assignee_user_id` допускает `NULL`
-- [x] Статус ограничен четырьмя значениями через `CHECK`
+- [x] Статус ограничен четырьмя значениями через `CHECK` и FK на справочник
 - [x] У отменённой заявки обязательна причина
 - [x] Есть индексы по статусу и `contour_id`
 - [x] В seed представлены все четыре статуса
