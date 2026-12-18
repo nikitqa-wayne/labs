@@ -353,6 +353,17 @@ Vue выводит обоснование через `{{ item.justification }}`,
 
 Экран входа работает с `POST /api/auth/login` и сохраняет JWT. Mock отключён: `.env` и `.env.example` содержат `VITE_USE_MOCK=false`, поэтому список, создание, назначение и смена статуса идут в API. Без JWT router перенаправляет на `/login`.
 
+## Артефакты ЛР2
+
+| Требование карточки ЛР2 | Файл | Что внутри |
+|--------------------------|------|------------|
+| Схема из трёх узлов | [architecture.md](docs/architecture.md) | Vue `:5173` → ASP.NET Core `:5000` → PostgreSQL `:5432`, две стрелки, подпись «архитектура web-ИС семестра» |
+| ER / data-model | [data-model.md](docs/data-model.md) | Три сущности, ER-диаграмма, PK/FK, связи, `id ≠ requestNumber`, явная проверка 3НФ |
+| Таблица API из пяти путей | [api-contract.md](docs/api-contract.md) | `GET` списка, `GET` по id, `POST`, два `PATCH`; `DELETE` отсутствует |
+| Матрица критериев | [requirements-matrix.md](docs/requirements-matrix.md) | Требование → поле/сущность → запрос → критерий и наблюдаемый результат |
+
+Все четыре файла лежат в `/docs` и связаны из этого README.
+
 ## Документы по лабораторным
 
 | ЛР | Документы и отчёт | Что внутри |
